@@ -1,4 +1,4 @@
-from typing import List, Callable
+from typing import List, Callable, Dict, Any
 from src.io import Grid
 from src.grid_ops import grid_to_list
 from src.solvers.color_rules import solve_by_color_mapping
@@ -6,17 +6,13 @@ from src.solvers.color_rules import solve_by_color_mapping
 def grids_equal(g1: Grid, g2: Grid) -> bool:
     return grid_to_list(g1) == grid_to_list(g2)
 
-def solve_task(task: dict, solvers: List[Callable]) -> List[List[List[int]]]:
-    """Prueba heurísticas dinámicas y estáticas para encontrar la regla."""
+def solve_task(task: dict, solvers: List[Callable]) -> List[Dict[str, List[List[int]]]]:
+    """El Orquestador: Retorna attempt_1 y attempt_2 inteligentemente."""
     
-    # --- 1. INTENTO DINÁMICO (Inducción de Reglas) ---
-    # Si el motor de colores encuentra una regla lógica, la usamos directamente.
-    color_preds = solve_by_color_mapping(task)
-    if color_preds is not None:
-        return color_preds
-
-    # --- 2. INTENTO ESTÁTICO (Primitivas rígidas) ---
-    best_solver = None
+    # 1. Buscar solvers que pasen el 100% del TRAIN
+    valid_solvers = []
+    
+    # Probamos primitivas estáticas
     for solver in solvers:
         works = True
         for ex in task['train']:
@@ -28,22 +24,42 @@ def solve_task(task: dict, solvers: List[Callable]) -> List[List[List[int]]]:
             except Exception:
                 works = False
                 break
-        
         if works:
-            best_solver = solver
-            break
-            
-    # Aplicar la regla rígida descubierta al TEST
+            valid_solvers.append(solver)
+
+    # Probamos el motor dinámico de color
+    color_preds = solve_by_color_mapping(task)
+    
+    # 2. Generar predicciones para el TEST
     predictions = []
-    for test_input in task['test']:
-        try:
-            if best_solver:
-                pred = grid_to_list(best_solver(test_input))
-            else:
-                pred = grid_to_list(test_input)  # Fallback
-        except:
-            pred = grid_to_list(test_input)
+    for i, test_input in enumerate(task['test']):
+        pred1 = None
+        pred2 = None
+        
+        # Asignar Attempt 1 (Prioridad: Motor de Color Dinámico > Primer Solver Estático)
+        if color_preds is not None:
+            pred1 = color_preds[i]
+        elif len(valid_solvers) > 0:
+            pred1 = grid_to_list(valid_solvers[0](test_input))
+        else:
+            pred1 = grid_to_list(test_input) # Fallback 1: Copiar Input
             
-        predictions.append(pred)
+        # Asignar Attempt 2 (Prioridad: Segundo Solver Estático > Grilla Vacía del tamaño del output del train)
+        if len(valid_solvers) > 1:
+            # Si hay una segunda hipótesis válida, ¡úsala!
+            pred2 = grid_to_list(valid_solvers[1](test_input))
+        elif color_preds is not None and len(valid_solvers) > 0:
+            # Si usamos color en intento 1, usamos el solver estático en intento 2
+            pred2 = grid_to_list(valid_solvers[0](test_input))
+        else:
+            # Fallback 2 astuto: A menudo la respuesta tiene el mismo tamaño que el output del train.
+            # Creamos una grilla negra con el tamaño del primer output del train.
+            train_out_shape = grid_to_list(task['train'][0]['output'])
+            pred2 = [[0]*len(train_out_shape[0]) for _ in range(len(train_out_shape))]
+            
+        predictions.append({
+            "attempt_1": pred1,
+            "attempt_2": pred2
+        })
         
     return predictions
