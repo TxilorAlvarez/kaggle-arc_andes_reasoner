@@ -1,45 +1,33 @@
-import json
-import sys
-sys.path.insert(0, 'src')
-from src.io import load_challenges
-from src.perceiver import SemanticPerceiver
+# llm_prompt_generator.py — Versión mejorada para Fase 6
 
-print("🧠 INICIANDO SISTEMA DE PERCEPCIÓN SEMÁNTICA (FASE 5)...")
+FEW_SHOT_FAMILIES = """
+Tarea ARC: Clasificación en Familia de Transformación
 
-# 1. Cargar datos
-train_dataset = load_challenges('data/train')
-sub = json.load(open("local_submission.json"))
-sol = json.load(open("data/train/arc-agi_training_solutions.json"))
+Ejemplo 1 [geometry_pure]:
+Train: 3 pares, input 3x3, output 3x3, mismos colores, forma rotada 90°
+Familia: geometry_pure
+Razonamiento: "Dimensiones idénticas, colores idénticos, orientación cambia sistemáticamente"
 
-# 2. Encontrar una tarea que fallamos (para dársela al LLM)
-tarea_fallida_id = None
-for task_id, truths in sol.items():
-    if task_id not in sub: continue
-    preds = sub[task_id]
-    acerto = False
-    for i, truth in enumerate(truths):
-        if preds[i].get('attempt_1') == truth or preds[i].get('attempt_2') == truth:
-            acerto = True
-            break
-    if not acerto:
-        tarea_fallida_id = task_id
-        break
+Ejemplo 2 [scale_up]:
+Train: 2 pares, input 3x3, output 6x6, mismos colores, patrón replicado 2x2
+Familia: scale_up  
+Razonamiento: "Output es exactamente 2x input en ambas dimensiones, contenido preservado"
 
-if tarea_fallida_id:
-    print(f"\n❌ Tarea fallida seleccionada para síntesis de LLM: {tarea_fallida_id}")
-    task_data = train_dataset[tarea_fallida_id]
-    
-    # 3. Generar el Prompt Semántico
-    perceiver = SemanticPerceiver()
-    prompt = perceiver.generar_prompt_para_llm(task_data, tarea_fallida_id)
-    
-    print("\n" + "="*60)
-    print("PROMPT GENERADO PARA EL LLM (LISTO PARA COPIAR Y PEGAR):")
-    print("="*60)
-    print(prompt)
-    print("="*60)
-    
-    # Opcional: Guardar en un txt
-    with open("prompt_actual.txt", "w") as f:
-        f.write(prompt)
-    print("\n📁 Prompt guardado en 'prompt_actual.txt'")
+Ejemplo 3 [color_remap]:
+Train: 3 pares, input tiene {1,2,3}, output tiene {4,5,6}, objetos idénticos
+Familia: color_remap
+Razonamiento: "Estructura objeto-idéntica, solo paleta cambia consistentemente"
+
+TAREA A CLASIFICAR:
+{task_description}
+
+Responde en formato:
+FAMILIA: <nombre>
+CONFIDENZA: <0-1>
+RACIONAMIENTO: <una frase>
+CANDIDATOS_CODIGO: <lista de 2-4 operaciones plausibles>
+"""
+
+def generar_prompt_clasificador(task, task_id):
+    desc = perceiver.generar_prompt_para_llm(task, task_id)  # tu método actual
+    return FEW_SHOT_FAMILIES.format(task_description=desc)
