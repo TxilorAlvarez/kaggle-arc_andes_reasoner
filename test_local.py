@@ -1,24 +1,48 @@
 import sys
-import matplotlib.pyplot as plt  # Para viz
+import json
 sys.path.insert(0, 'src')
 
 from src.io import load_challenges
-from src.viz import plot_task
-from src.submission import generate_submission
+from src.ensemble import solve_task
+from src.solvers.identity import identity_solver
+from src.solvers.crop import solve_crop
+from src.solvers.symmetry import solve_mirror_h, solve_mirror_v
+from src.scorers import score_submission
 
-print("🔄 Cargando TRAIN (para viz/dev)...")
+print("🚀 INICIANDO ANDES REASONER - FASE 2")
+
+# 1. Cargamos el Set de Entrenamiento
+print("🔄 Cargando TRAIN...")
 train_dataset = load_challenges('data/train')
 
-if not train_dataset:
-    print("❌ Fix data/train/arc-agi_training_challenges.json")
-    sys.exit(1)
+# 2. Definimos nuestra "Batería" de solvers (Hipótesis)
+my_solvers = [
+    identity_solver,
+    solve_crop,
+    solve_mirror_h,
+    solve_mirror_v
+]
 
-# Viz primer task TRAIN
-task_id = next(iter(train_dataset))
-print(f"📊 Visualizando TRAIN task: {task_id}")
-plot_task(train_dataset[task_id], task_id)
+# 3. Resolvemos todas las tareas de TRAIN
+print("🧠 Pensando y resolviendo tareas...")
+submission = {}
+for task_id, task in train_dataset.items():
+    preds = solve_task(task, my_solvers)
+    
+    task_preds = []
+    for p in preds:
+        # attempt_1 es la predicción de nuestro ensemble
+        # attempt_2 es todo negro por si acaso (fallback)
+        task_preds.append({
+            "attempt_1": p,
+            "attempt_2": [[0]*len(row) for row in p]
+        })
+    submission[task_id] = task_preds
 
-print("\n🔄 Cargando PUBLIC_TEST (para submission)...")
-test_dataset = load_challenges('data/public_test')
-generate_submission(test_dataset, "submission.json")
-print("✅ submission.json listo! (100 tasks típicos)")
+# 4. Guardamos y Evaluamos localmente!
+sub_path = "local_submission.json"
+with open(sub_path, 'w') as f:
+    json.dump(submission, f)
+
+sol_path = "data/train/arc-agi_training_solutions.json"
+score_submission(sub_path, sol_path)
