@@ -1,4 +1,4 @@
-from typing import List, Callable, Dict, Any
+from typing import List, Callable, Dict
 from src.io import Grid
 from src.grid_ops import grid_to_list
 from src.solvers.color_rules import solve_by_color_mapping
@@ -7,13 +7,29 @@ def grids_equal(g1: Grid, g2: Grid) -> bool:
     return grid_to_list(g1) == grid_to_list(g2)
 
 def solve_task(task: dict, solvers: List[Callable]) -> List[Dict[str, List[List[int]]]]:
-    """El Orquestador: Retorna attempt_1 y attempt_2 inteligentemente."""
+    """Orquestador con Síntesis de Programas (Profundidad 1 y 2)."""
     
-    # 1. Buscar solvers que pasen el 100% del TRAIN
     valid_solvers = []
     
-    # Probamos primitivas estáticas
-    for solver in solvers:
+    # --- 1. GENERAR EL ESPACIO DE HIPÓTESIS (Program Synthesis) ---
+    all_hypotheses = []
+    
+    # Profundidad 1 (Primitivas individuales)
+    for s in solvers:
+        all_hypotheses.append((s.__name__, s))
+        
+    # Profundidad 2 (Composición de 2 funciones: f(g(x)))
+    for s1 in solvers:
+        for s2 in solvers:
+            if s1 == s2: continue # Evitar hacer espejo(espejo(x)) que anula el efecto
+            name = f"{s2.__name__}_THEN_{s1.__name__}"
+            # TRUCO DE PYTHON: Usamos argumentos por defecto (f=s2, g=s1) 
+            # para evitar que el bucle for sobreescriba la referencia de la función.
+            composed_func = lambda x, f=s2, g=s1: f(g(x))
+            all_hypotheses.append((name, composed_func))
+
+    # --- 2. PROBAR TODAS LAS 132 HIPÓTESIS EN EL TRAIN ---
+    for name, solver in all_hypotheses:
         works = True
         for ex in task['train']:
             try:
@@ -22,44 +38,45 @@ def solve_task(task: dict, solvers: List[Callable]) -> List[Dict[str, List[List[
                     works = False
                     break
             except Exception:
+                # Si una combinación es inválida (ej. rotar un output vacío), la descartamos
                 works = False
                 break
+                
         if works:
             valid_solvers.append(solver)
+            # print(f"¡Regla descubierta!: {name}") # Descomentar para ver cómo piensa la IA
 
-    # Probamos el motor dinámico de color
+    # --- 3. PROBAR EL MOTOR DE COLORES DINÁMICO ---
     color_preds = solve_by_color_mapping(task)
     
-    # 2. Generar predicciones para el TEST
+    # --- 4. ASIGNAR RESULTADOS AL TEST ---
     predictions = []
     for i, test_input in enumerate(task['test']):
         pred1 = None
         pred2 = None
         
-        # Asignar Attempt 1 (Prioridad: Motor de Color Dinámico > Primer Solver Estático)
+        # Intento 1 (Color > Estáticos)
         if color_preds is not None:
             pred1 = color_preds[i]
         elif len(valid_solvers) > 0:
-            pred1 = grid_to_list(valid_solvers[0](test_input))
-        else:
-            pred1 = grid_to_list(test_input) # Fallback 1: Copiar Input
+            try: pred1 = grid_to_list(valid_solvers[0](test_input))
+            except: pass
             
-        # Asignar Attempt 2 (Prioridad: Segundo Solver Estático > Grilla Vacía del tamaño del output del train)
-        if len(valid_solvers) > 1:
-            # Si hay una segunda hipótesis válida, ¡úsala!
-            pred2 = grid_to_list(valid_solvers[1](test_input))
+        # Intento 2
+        if len(valid_solvers) > 1 and color_preds is None:
+            try: pred2 = grid_to_list(valid_solvers[1](test_input))
+            except: pass
         elif color_preds is not None and len(valid_solvers) > 0:
-            # Si usamos color en intento 1, usamos el solver estático en intento 2
-            pred2 = grid_to_list(valid_solvers[0](test_input))
-        else:
-            # Fallback 2 astuto: A menudo la respuesta tiene el mismo tamaño que el output del train.
-            # Creamos una grilla negra con el tamaño del primer output del train.
+            try: pred2 = grid_to_list(valid_solvers[0](test_input))
+            except: pass
+            
+        # Fallbacks (Modo Supervivencia)
+        if pred1 is None: 
+            pred1 = grid_to_list(test_input)
+        if pred2 is None:
             train_out_shape = grid_to_list(task['train'][0]['output'])
             pred2 = [[0]*len(train_out_shape[0]) for _ in range(len(train_out_shape))]
             
-        predictions.append({
-            "attempt_1": pred1,
-            "attempt_2": pred2
-        })
+        predictions.append({"attempt_1": pred1, "attempt_2": pred2})
         
     return predictions
