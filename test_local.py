@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ANDES REASONER - Fase 8: Patterns + Profiler + Overlay + Connect
+ANDES REASONER - Fase 9: Object-Centric Selection + Patterns + Overlay + Connect
 Filosofía: NUNCA quitar, solo AGREGAR.
 """
 import sys
@@ -98,6 +98,33 @@ except ImportError as e:
     PATTERN_DYNAMIC = []
     print(f"⚠️  Patterns: {e}")
 
+# ============== OBJECT SELECTION (Fase 9) ==============
+try:
+    from src.solvers.object_select import (
+        solve_smallest_object,
+        solve_topmost_object,
+        solve_bottommost_object,
+        solve_leftmost_object,
+        solve_rightmost_object,
+        solve_unique_color_object,
+        solve_object_touching_border,
+        solve_object_not_touching_border,
+    )
+    OBJECT_STATIC = [
+        solve_smallest_object,
+        solve_topmost_object,
+        solve_bottommost_object,
+        solve_leftmost_object,
+        solve_rightmost_object,
+        solve_unique_color_object,
+        solve_object_touching_border,
+        solve_object_not_touching_border,
+    ]
+    print(f"✅ Object-centric: {len(OBJECT_STATIC)} estáticos")
+except ImportError as e:
+    OBJECT_STATIC = []
+    print(f"⚠️  Object-centric: {e}")
+
 # ============== TODOS LOS DINÁMICOS ==============
 ALL_DYNAMIC = CONSTRUCTIVE_DYNAMIC + GEOMETRY_DYNAMIC + COLOR_DYNAMIC + PATTERN_DYNAMIC
 
@@ -123,6 +150,8 @@ my_solvers = [
     solve_transpose,
     # Patterns estáticos (Fase 8)
     *PATTERN_STATIC,
+    # Object-centric estáticos (Fase 9)
+    *OBJECT_STATIC,
 ]
 
 
@@ -159,7 +188,7 @@ def main():
     n_compositions = n_static * (n_static - 1)
     n_dynamic = len(ALL_DYNAMIC)
 
-    print(f"\n🚀 ANDES REASONER - FASE 8 (Patterns + Overlay + Connect)")
+    print(f"\n🚀 ANDES REASONER - FASE 9 (Object-Centric + Patterns)")
     print("=" * 60)
     print(f"📦 Solvers estáticos: {n_static}")
     print(f"🔀 Composiciones depth-2: {n_compositions}")
@@ -212,7 +241,7 @@ def main():
 
     total_time = time.time() - t0
 
-    sub_path = "submission_fase8.json"
+    sub_path = "submission_fase9.json"
     with open(sub_path, 'w') as f:
         json.dump(submission, f)
     print(f"\n💾 {sub_path}")
