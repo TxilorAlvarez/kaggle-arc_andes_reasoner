@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ANDES REASONER - Fase 6: Motor Original + LLM + Constructivos
+ANDES REASONER - Fase 7: Geometry + Scale + Subgrid + Color Permutation
 Filosofía: NUNCA quitar, solo AGREGAR.
 """
 import sys
@@ -18,7 +18,11 @@ from src.solvers.crop import solve_crop
 from src.solvers.symmetry import solve_mirror_h, solve_mirror_v
 from src.solvers.object_transform import solve_largest_object
 from src.solvers.tiling import solve_tile_2x2, solve_tile_3x3
-from src.solvers.geometry import solve_rotate_90, solve_rotate_180, solve_rotate_270, solve_scale_2x
+from src.solvers.geometry import (
+    solve_rotate_90, solve_rotate_180, solve_rotate_270,
+    solve_scale_2x,
+    solve_transpose,  # NUEVO Fase 7
+)
 
 # ============== SOLVERS LLM (Fase 5) ==============
 try:
@@ -32,11 +36,8 @@ except ImportError as e:
 # ============== SOLVERS CONSTRUCTIVOS (Fase 6) ==============
 try:
     from src.solvers.construction import (
-        solve_fill_enclosed,
-        solve_gravity_down,
-        solve_gravity_up,
-        solve_pixel_outlier_task,
-        solve_diagonal_fill_task,
+        solve_fill_enclosed, solve_gravity_down, solve_gravity_up,
+        solve_pixel_outlier_task, solve_diagonal_fill_task,
     )
     CONSTRUCTIVE_STATIC = [solve_fill_enclosed, solve_gravity_down, solve_gravity_up]
     CONSTRUCTIVE_DYNAMIC = [solve_pixel_outlier_task, solve_diagonal_fill_task]
@@ -45,6 +46,31 @@ except ImportError as e:
     CONSTRUCTIVE_STATIC = []
     CONSTRUCTIVE_DYNAMIC = []
     print(f"⚠️  Constructivos: {e}")
+
+# ============== DINÁMICOS GEOMETRY (Fase 7) ==============
+try:
+    from src.solvers.geometry import (
+        solve_scale_dynamic_task,
+        solve_downscale_task,
+        solve_extract_subgrid_task,
+    )
+    GEOMETRY_DYNAMIC = [solve_scale_dynamic_task, solve_downscale_task, solve_extract_subgrid_task]
+    print(f"✅ Geometry dinámicos: {len(GEOMETRY_DYNAMIC)}")
+except ImportError as e:
+    GEOMETRY_DYNAMIC = []
+    print(f"⚠️  Geometry dinámicos: {e}")
+
+# ============== DINÁMICOS COLOR (Fase 7) ==============
+try:
+    from src.solvers.color_rules import solve_color_permutation_task
+    COLOR_DYNAMIC = [solve_color_permutation_task]
+    print(f"✅ Color dinámicos: {len(COLOR_DYNAMIC)}")
+except (ImportError, AttributeError) as e:
+    COLOR_DYNAMIC = []
+    print(f"⚠️  Color dinámicos: {e}")
+
+# ============== TODOS LOS DINÁMICOS ==============
+ALL_DYNAMIC = CONSTRUCTIVE_DYNAMIC + GEOMETRY_DYNAMIC + COLOR_DYNAMIC
 
 # ============== ENSAMBLAJE ADITIVO ==============
 my_solvers = [
@@ -64,72 +90,101 @@ my_solvers = [
     *LLM_SOLVERS,
     # Constructivos estáticos (Fase 6)
     *CONSTRUCTIVE_STATIC,
+    # Geometry estáticos (Fase 7)
+    solve_transpose,
 ]
 
 
-def main():
-    n_total = len(my_solvers)
-    n_compositions = n_total * (n_total - 1)
-    n_dynamic = len(CONSTRUCTIVE_DYNAMIC)
+# ============== HELPERS PARA DINÁMICOS ==============
 
-    print(f"\n🚀 ANDES REASONER - FASE 6 (Constructivos)")
-    print(f"=" * 55)
-    print(f"📦 Solvers estáticos: {n_total}")
+def _get_test_input_raw(task, idx):
+    """Extrae input como list-of-lists del test[idx]."""
+    entry = task['test'][idx]
+    if isinstance(entry, dict):
+        inp = entry['input']
+    else:
+        inp = entry
+    return inp.grid if hasattr(inp, 'grid') else inp
+
+
+def _is_fallback(pred, test_input_raw):
+    """Detecta si predicción es fallback (identity o zeros)."""
+    if pred is None:
+        return True
+    # Es identity (copia del input)
+    if pred == test_input_raw:
+        return True
+    # Es grid de zeros
+    try:
+        if all(all(v == 0 for v in row) for row in pred):
+            return True
+    except (TypeError, AttributeError):
+        pass
+    return False
+
+
+# ============== MAIN ==============
+
+def main():
+    n_static = len(my_solvers)
+    n_compositions = n_static * (n_static - 1)
+    n_dynamic = len(ALL_DYNAMIC)
+
+    print(f"\n🚀 ANDES REASONER - FASE 7 (Geometry + Scale + Subgrid)")
+    print("=" * 55)
+    print(f"📦 Solvers estáticos: {n_static}")
     print(f"🔀 Composiciones depth-2: {n_compositions}")
     print(f"🧩 Dinámicos (task-level): {n_dynamic} + color_mapping")
-    print(f"📊 Total hipótesis: ~{n_total + n_compositions + n_dynamic + 1}")
+    print(f"📊 Total hipótesis: ~{n_static + n_compositions + n_dynamic + 1}")
 
-    print(f"\n🔄 Cargando TRAIN...")
+    print("\n🔄 Cargando TRAIN...")
     train_dataset = load_challenges('data/train')
     total = len(train_dataset)
     print(f"✅ {total} tasks")
 
-    print(f"\n🧠 Procesando...")
-    t0_global = time.time()
+    print("\n🧠 Procesando...")
+    t0 = time.time()
     submission = {}
 
     for i, (task_id, task) in enumerate(train_dataset.items()):
-        # Motor original (estáticos + composiciones + color_mapping)
-        submission[task_id] = solve_task(task, my_solvers)
+        # 1. Motor principal: estáticos + composiciones + color_mapping
+        preds = solve_task(task, my_solvers)
 
-        # Solvers dinámicos: intentar mejorar si attempt_1 es fallback
-        preds = submission[task_id]
-        for dynamic_solver in CONSTRUCTIVE_DYNAMIC:
+        # 2. Dinámicos: mejorar predicciones que son fallback
+        n_test = len(task['test'])
+        for dynamic_solver in ALL_DYNAMIC:
             try:
-                dynamic_result = dynamic_solver(task)
-                if dynamic_result is not None:
-                    # Verificar contra train
-                    train_ok = True
-                    for pair in task['train']:
-                        inp = pair['input'].grid if hasattr(pair['input'], 'grid') else pair['input']
-                        expected = pair['output'].grid if hasattr(pair['output'], 'grid') else pair['output']
-                        # Simular: el solver dinámico produce resultados para test,
-                        # pero necesitamos verificar con train
-                        # Re-ejecutar con task parcial
-                    # Si el solver dinámico retorna predicciones válidas, usarlas
-                    if dynamic_result and len(dynamic_result) == len(preds):
-                        for j in range(len(preds)):
-                            # Solo reemplazar si attempt_1 actual es identity (fallback)
-                            test_raw = task['test']
-                            test_input = test_raw[j].grid if hasattr(test_raw[j], 'grid') else (test_raw[j]['input'] if isinstance(test_raw[j], dict) else test_raw[j])
-                            current_a1 = preds[j].get('attempt_1', [])
-                            if current_a1 == (test_input if isinstance(test_input, list) else []):
-                                preds[j]['attempt_1'] = dynamic_result[j]
-                            elif preds[j].get('attempt_2') is not None:
-                                # Poner como attempt_2 si no está ocupado por algo mejor
-                                pass
+                result = dynamic_solver(task)
+                if result is None or len(result) < n_test:
+                    continue
+
+                for j in range(n_test):
+                    if result[j] is None:
+                        continue
+
+                    test_raw = _get_test_input_raw(task, j)
+                    a1 = preds[j].get('attempt_1')
+                    a2 = preds[j].get('attempt_2')
+
+                    # Prioridad: llenar attempt_1 si es fallback, sino attempt_2
+                    if _is_fallback(a1, test_raw):
+                        preds[j]['attempt_1'] = result[j]
+                    elif _is_fallback(a2, test_raw):
+                        preds[j]['attempt_2'] = result[j]
             except Exception:
                 pass
 
+        submission[task_id] = preds
+
         if (i + 1) % 200 == 0 or i == total - 1:
-            elapsed = time.time() - t0_global
+            elapsed = time.time() - t0
             avg = elapsed / (i + 1)
             eta = avg * (total - i - 1)
             print(f"  {i+1}/{total} | {avg*1000:.1f}ms/task | ETA: {eta:.1f}s")
 
-    total_time = time.time() - t0_global
+    total_time = time.time() - t0
 
-    sub_path = "submission_fase6.json"
+    sub_path = "submission_fase7.json"
     with open(sub_path, 'w') as f:
         json.dump(submission, f)
     print(f"\n💾 {sub_path}")
