@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ANDES REASONER - Fase 7: Geometry + Scale + Subgrid + Color Permutation
+ANDES REASONER - Fase 8: Patterns + Profiler + Overlay + Connect
 Filosofía: NUNCA quitar, solo AGREGAR.
 """
 import sys
@@ -20,8 +20,7 @@ from src.solvers.object_transform import solve_largest_object
 from src.solvers.tiling import solve_tile_2x2, solve_tile_3x3
 from src.solvers.geometry import (
     solve_rotate_90, solve_rotate_180, solve_rotate_270,
-    solve_scale_2x,
-    solve_transpose,  # NUEVO Fase 7
+    solve_scale_2x, solve_transpose,
 )
 
 # ============== SOLVERS LLM (Fase 5) ==============
@@ -50,9 +49,7 @@ except ImportError as e:
 # ============== DINÁMICOS GEOMETRY (Fase 7) ==============
 try:
     from src.solvers.geometry import (
-        solve_scale_dynamic_task,
-        solve_downscale_task,
-        solve_extract_subgrid_task,
+        solve_scale_dynamic_task, solve_downscale_task, solve_extract_subgrid_task,
     )
     GEOMETRY_DYNAMIC = [solve_scale_dynamic_task, solve_downscale_task, solve_extract_subgrid_task]
     print(f"✅ Geometry dinámicos: {len(GEOMETRY_DYNAMIC)}")
@@ -69,8 +66,40 @@ except (ImportError, AttributeError) as e:
     COLOR_DYNAMIC = []
     print(f"⚠️  Color dinámicos: {e}")
 
+# ============== PATTERNS (Fase 8) ==============
+try:
+    from src.solvers.patterns import (
+        # Estáticos
+        solve_border, solve_inner, solve_denoise,
+        solve_remove_empty_rows_cols, solve_replace_minority,
+        solve_gravity_left, solve_gravity_right,
+        # Dinámicos
+        solve_overlay_and_task, solve_overlay_or_task, solve_overlay_xor_task,
+        solve_majority_panels_task,
+        solve_connect_horizontal_task, solve_connect_vertical_task,
+        solve_swap_two_colors_task,
+        solve_repeat_input_pattern_task,
+    )
+    PATTERN_STATIC = [
+        solve_border, solve_inner, solve_denoise,
+        solve_remove_empty_rows_cols, solve_replace_minority,
+        solve_gravity_left, solve_gravity_right,
+    ]
+    PATTERN_DYNAMIC = [
+        solve_overlay_and_task, solve_overlay_or_task, solve_overlay_xor_task,
+        solve_majority_panels_task,
+        solve_connect_horizontal_task, solve_connect_vertical_task,
+        solve_swap_two_colors_task,
+        solve_repeat_input_pattern_task,
+    ]
+    print(f"✅ Patterns: {len(PATTERN_STATIC)} estáticos + {len(PATTERN_DYNAMIC)} dinámicos")
+except ImportError as e:
+    PATTERN_STATIC = []
+    PATTERN_DYNAMIC = []
+    print(f"⚠️  Patterns: {e}")
+
 # ============== TODOS LOS DINÁMICOS ==============
-ALL_DYNAMIC = CONSTRUCTIVE_DYNAMIC + GEOMETRY_DYNAMIC + COLOR_DYNAMIC
+ALL_DYNAMIC = CONSTRUCTIVE_DYNAMIC + GEOMETRY_DYNAMIC + COLOR_DYNAMIC + PATTERN_DYNAMIC
 
 # ============== ENSAMBLAJE ADITIVO ==============
 my_solvers = [
@@ -92,6 +121,8 @@ my_solvers = [
     *CONSTRUCTIVE_STATIC,
     # Geometry estáticos (Fase 7)
     solve_transpose,
+    # Patterns estáticos (Fase 8)
+    *PATTERN_STATIC,
 ]
 
 
@@ -111,10 +142,8 @@ def _is_fallback(pred, test_input_raw):
     """Detecta si predicción es fallback (identity o zeros)."""
     if pred is None:
         return True
-    # Es identity (copia del input)
     if pred == test_input_raw:
         return True
-    # Es grid de zeros
     try:
         if all(all(v == 0 for v in row) for row in pred):
             return True
@@ -130,8 +159,8 @@ def main():
     n_compositions = n_static * (n_static - 1)
     n_dynamic = len(ALL_DYNAMIC)
 
-    print(f"\n🚀 ANDES REASONER - FASE 7 (Geometry + Scale + Subgrid)")
-    print("=" * 55)
+    print(f"\n🚀 ANDES REASONER - FASE 8 (Patterns + Overlay + Connect)")
+    print("=" * 60)
     print(f"📦 Solvers estáticos: {n_static}")
     print(f"🔀 Composiciones depth-2: {n_compositions}")
     print(f"🧩 Dinámicos (task-level): {n_dynamic} + color_mapping")
@@ -166,7 +195,6 @@ def main():
                     a1 = preds[j].get('attempt_1')
                     a2 = preds[j].get('attempt_2')
 
-                    # Prioridad: llenar attempt_1 si es fallback, sino attempt_2
                     if _is_fallback(a1, test_raw):
                         preds[j]['attempt_1'] = result[j]
                     elif _is_fallback(a2, test_raw):
@@ -184,7 +212,7 @@ def main():
 
     total_time = time.time() - t0
 
-    sub_path = "submission_fase7.json"
+    sub_path = "submission_fase8.json"
     with open(sub_path, 'w') as f:
         json.dump(submission, f)
     print(f"\n💾 {sub_path}")
