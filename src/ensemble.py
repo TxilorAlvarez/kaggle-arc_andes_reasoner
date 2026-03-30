@@ -1,133 +1,201 @@
-from typing import List, Callable, Dict
-from src.io import Grid
+# src/ensemble.py
+from typing import List, Callable, Dict, Optional, Any, Tuple, Union
+
 from src.grid_ops import grid_to_list
 from src.solvers.color_rules import solve_by_color_mapping
-import signal
 
-# ============== PROTECCIONES ==============
+from src.task_profile import profile_task
+from src.family_router import route_families
+from src.candidate_scheduler import schedule_candidates
+from src.hypothesis_ranker import rank_hypotheses, choose_diverse_second
+from src.solver_stats import register_hypothesis_result
 
-MAX_GRID_SIZE = 900  # 30x30 = 900 celdas. ARC nunca pasa de esto.
+from src.search import (
+    evaluate_schedule,
+    apply_hypothesis_to_test,
+    make_hypothesis_record,
+    merge_hypothesis_sets,
+    top_solver_names,
+)
 
-def _grid_too_large(g) -> bool:
-    """Verifica si un grid excede el tamaño máximo de ARC."""
-    try:
-        raw = g.grid if hasattr(g, 'grid') else g
-        if not raw or not raw[0]:
-            return True
-        rows = len(raw)
-        cols = len(raw[0])
-        return rows * cols > MAX_GRID_SIZE or rows > 30 or cols > 30
-    except Exception:
+
+def _should_force_color_priority(profile: Dict[str, Any]) -> bool:
+    if profile.get("likely_color_only"):
         return True
+    if profile.get("all_same_shape") and not profile.get("all_same_palette"):
+        return True
+    if profile.get("dominant_color_change") and profile.get("all_same_nonzero_count"):
+        return True
+    return False
 
-def _safe_call(func, x):
-    """Llama una función con protección de tamaño."""
-    try:
-        result = func(x)
-        if result is None:
-            return None
-        if _grid_too_large(result):
-            return None
-        return result
-    except Exception:
-        return None
 
-def grids_equal(g1: Grid, g2: Grid) -> bool:
-    return grid_to_list(g1) == grid_to_list(g2)
+def _fallback_attempt_2_from_train(task: dict) -> List[List[int]]:
+    train_out_shape = grid_to_list(task["train"][0]["output"])
+    return [[0] * len(train_out_shape[0]) for _ in range(len(train_out_shape))]
 
-def solve_task(task: dict, solvers: List[Callable]) -> List[Dict[str, List[List[int]]]]:
-    """Orquestador con Síntesis de Programas (Profundidad 1 y 2)."""
-    
-    valid_solvers = []
-    
-    # --- 1. GENERAR HIPÓTESIS ---
-    all_hypotheses = []
-    
-    # Profundidad 1
-    for s in solvers:
-        all_hypotheses.append((s.__name__, s))
-        
-    # Profundidad 2 (composición f(g(x)))
-    for s1 in solvers:
-        for s2 in solvers:
-            if s1 == s2:
-                continue
-            name = f"{s2.__name__}_THEN_{s1.__name__}"
-            composed_func = lambda x, f=s2, g=s1: _safe_compose(f, g, x)
-            all_hypotheses.append((name, composed_func))
 
-    # --- 2. PROBAR HIPÓTESIS EN TRAIN ---
-    for name, solver in all_hypotheses:
-        works = True
-        for ex in task['train']:
-            try:
-                pred = _safe_call(solver, ex['input'])
-                if pred is None:
-                    works = False
-                    break
-                if not grids_equal(pred, ex['output']):
-                    works = False
-                    break
-            except Exception:
-                works = False
-                break
-                
-        if works:
-            valid_solvers.append(solver)
+def solve_task(
+    task: dict,
+    solvers: List[Callable],
+    dynamic_solvers: Optional[List[Callable]] = None,
+    solver_stats: Optional[Dict[str, Any]] = None,
+    use_routing: bool = True,
+    max_static: int = 18,
+    max_dynamic: int = 8,
+    max_compositions: int = 80,
+    return_meta: bool = False,
+) -> Union[List[Dict[str, List[List[int]]]], Tuple[List[Dict[str, List[List[int]]]], Dict[str, Any]]]:
 
-    # --- 3. MOTOR DE COLORES DINÁMICO ---
+    if dynamic_solvers is None:
+        dynamic_solvers = []
+
+    profile = profile_task(task)
+
+    routing = route_families(profile, solver_stats=solver_stats) if use_routing else {
+        "family_scores": {},
+        "subfamily_scores": {},
+        "top_family": None,
+        "top_subfamily": None,
+        "ranked_families": [],
+        "ranked_subfamilies": [],
+    }
+
+    schedule = schedule_candidates(
+        static_solvers=solvers,
+        dynamic_solvers=dynamic_solvers,
+        profile=profile,
+        routing=routing,
+        solver_stats=solver_stats,
+        max_static=max_static,
+        max_dynamic=max_dynamic,
+        max_compositions=max_compositions,
+    )
+
+    valid_hypotheses = evaluate_schedule(task, schedule)
+    used_expanded_schedule = False
+
+    if len(valid_hypotheses) < 2:
+        used_expanded_schedule = True
+
+        expanded_schedule = schedule_candidates(
+            static_solvers=solvers,
+            dynamic_solvers=dynamic_solvers,
+            profile=profile,
+            routing=routing,
+            solver_stats=solver_stats,
+            max_static=min(len(solvers), max(max_static + 12, 32)),
+            max_dynamic=min(len(dynamic_solvers), max(max_dynamic + 8, 16)),
+            max_compositions=max(max_compositions * 2, 240),
+        )
+
+        expanded_valid = evaluate_schedule(task, expanded_schedule)
+        valid_hypotheses = merge_hypothesis_sets(valid_hypotheses, expanded_valid)
+
     color_preds = solve_by_color_mapping(task)
-    
-    # --- 4. ASIGNAR RESULTADOS AL TEST ---
+    force_color_priority = False
+
+    if color_preds is not None:
+        force_color_priority = _should_force_color_priority(profile)
+
+        valid_hypotheses.append(
+            make_hypothesis_record(
+                hyp_type="dynamic",
+                solver_name="solve_by_color_mapping",
+                train_passed=True,
+                runtime_ms=0.05 if force_color_priority else 0.10,
+                complexity=1,
+                predictions=color_preds,
+                train_score=1.0,
+                train_correct=len(task.get("train", [])),
+                train_total=len(task.get("train", [])),
+                extra={"validation_mode": "color_rule"},
+            )
+        )
+
+    ranked = rank_hypotheses(
+        valid_hypotheses=valid_hypotheses,
+        profile=profile,
+        routing=routing,
+        solver_stats=solver_stats,
+    )
+
+    if force_color_priority and ranked:
+        color_hyp = None
+        non_color = []
+
+        for hyp in ranked:
+            if hyp.get("solver_name") == "solve_by_color_mapping" and color_hyp is None:
+                color_hyp = hyp
+            else:
+                non_color.append(hyp)
+
+        if color_hyp is not None:
+            ranked = [color_hyp] + non_color
+
+    best = ranked[0] if ranked else None
+    second = choose_diverse_second(ranked) if ranked else None
+
+    if force_color_priority and second is None and len(ranked) > 1:
+        second = ranked[1]
+
+    if solver_stats is not None:
+        for hyp in ranked:
+            register_hypothesis_result(stats=solver_stats, hypothesis=hyp, won=False)
+        if best is not None:
+            register_hypothesis_result(stats=solver_stats, hypothesis=best, won=True)
+
     predictions = []
-    for i, test_input in enumerate(task['test']):
+
+    for i, test_input in enumerate(task["test"]):
         pred1 = None
         pred2 = None
-        
-        # Intento 1 (Color > Estáticos)
-        if color_preds is not None:
-            pred1 = color_preds[i]
-        elif len(valid_solvers) > 0:
-            try:
-                r = _safe_call(valid_solvers[0], test_input)
-                if r is not None:
-                    pred1 = grid_to_list(r)
-            except:
-                pass
-            
-        # Intento 2
-        if len(valid_solvers) > 1 and color_preds is None:
-            try:
-                r = _safe_call(valid_solvers[1], test_input)
-                if r is not None:
-                    pred2 = grid_to_list(r)
-            except:
-                pass
-        elif color_preds is not None and len(valid_solvers) > 0:
-            try:
-                r = _safe_call(valid_solvers[0], test_input)
-                if r is not None:
-                    pred2 = grid_to_list(r)
-            except:
-                pass
-            
-        # Fallbacks
-        if pred1 is None: 
+
+        if best is not None:
+            if best["type"] == "dynamic":
+                preds = best.get("predictions")
+                if preds is not None and i < len(preds):
+                    pred1 = preds[i]
+            else:
+                pred1 = apply_hypothesis_to_test(best, test_input)
+
+        if second is not None:
+            if second["type"] == "dynamic":
+                preds = second.get("predictions")
+                if preds is not None and i < len(preds):
+                    pred2 = preds[i]
+            else:
+                pred2 = apply_hypothesis_to_test(second, test_input)
+
+        if pred1 is None:
             pred1 = grid_to_list(test_input)
+
         if pred2 is None:
-            train_out_shape = grid_to_list(task['train'][0]['output'])
-            pred2 = [[0]*len(train_out_shape[0]) for _ in range(len(train_out_shape))]
-            
-        predictions.append({"attempt_1": pred1, "attempt_2": pred2})
-        
+            pred2 = _fallback_attempt_2_from_train(task)
+
+        predictions.append({
+            "attempt_1": pred1,
+            "attempt_2": pred2,
+        })
+
+    meta = {
+        "best_solver_name": best.get("solver_name") if best else None,
+        "best_solver_name_2": best.get("solver_name_2") if best else None,
+        "best_type": best.get("type") if best else None,
+        "second_solver_name": second.get("solver_name") if second else None,
+        "second_solver_name_2": second.get("solver_name_2") if second else None,
+        "second_type": second.get("type") if second else None,
+        "num_valid_hypotheses": len(valid_hypotheses),
+        "num_ranked_hypotheses": len(ranked),
+        "force_color_priority": force_color_priority,
+        "used_expanded_schedule": used_expanded_schedule,
+        "profile_families": profile.get("families", []),
+        "profile_subfamilies": profile.get("subfamilies", []),
+        "top_family": routing.get("top_family"),
+        "top_subfamily": routing.get("top_subfamily"),
+        "top_ranked_solver_names": top_solver_names(ranked, k=5),
+    }
+
+    if return_meta:
+        return predictions, meta
+
     return predictions
-
-
-def _safe_compose(f, g, x):
-    """Composición con protección de tamaño intermedia."""
-    intermediate = f(x)
-    if intermediate is None:
-        return None
-    if _grid_too_large(intermediate):
-        return None
-    return g(intermediate)
