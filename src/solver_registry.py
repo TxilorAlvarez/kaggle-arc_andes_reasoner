@@ -731,7 +731,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "subfamilies": ["object_rearrangement", "crop_or_compress"],
         "mode": "dynamic",
         "kind": "dsl",
-        "cost": 3,
+        "cost": 4,
         "preserves_shape": False,
         "priority_base": 0.88,
         "composable": False,
@@ -767,7 +767,18 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.92,
         "composable": False,
     },
+    "solve_dsl_task_soft": {
+        "families": ["dsl", "object_relation", "mask", "extraction"],
+        "subfamilies": ["object_rearrangement", "crop_or_compress"],
+        "mode": "dynamic",
+        "kind": "dsl_soft",
+        "cost": 4,
+        "preserves_shape": False,
+        "priority_base": 0.92,
+        "composable": False,
+    },
 }
+
 
 
 def get_solver_name(solver_fn) -> str:

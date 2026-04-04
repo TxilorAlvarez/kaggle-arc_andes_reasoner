@@ -35,7 +35,7 @@ Object = Dict[str, Any]
 class SearchConfig:
     MAX_PROGRAM_DEPTH = 7
     BEAM_WIDTH = 200
-    TIMEOUT_SEC = 20.0
+    TIMEOUT_SEC = 4.0
     TIMEOUT_AGGRESSIVE = 10.0
     PRUNING_ENABLED = False
     BACKTRACK_TRANSFORMS = True

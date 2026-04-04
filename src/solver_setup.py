@@ -12,7 +12,6 @@ Purpose:
 from typing import Dict, List
 from src.run_config import RunConfig
 
-
 def _dedupe_preserve_order(funcs: List):
     seen = set()
     out = []
@@ -38,6 +37,7 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     from src.solvers.symmetry import solve_mirror_h, solve_mirror_v
     from src.solvers.object_transform import solve_largest_object
     from src.solvers.tiling import solve_tile_2x2, solve_tile_3x3
+    from src.solvers.dsl_solver import solve_dsl_task_soft
     from src.solvers.geometry import (
         solve_rotate_90,
         solve_rotate_180,
@@ -61,6 +61,7 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
         solve_transpose,
     ]
     static_solvers.extend(base_static)
+    dynamic_solvers.append(solve_dsl_task_soft)
     report_lines.append(f"✅ Base static solvers: {len(base_static)}")
 
     # ============================================================
@@ -438,4 +439,5 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
         "static": static_solvers,
         "dynamic": dynamic_solvers,
         "report_lines": report_lines,
+        "dynamic_solvers": dynamic_solvers
     }
