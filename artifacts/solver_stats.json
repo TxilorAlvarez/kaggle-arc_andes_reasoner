@@ -1,315 +1,332 @@
 {
   "solver_success": {
     "solve_self_tiling": {
-      "tested": 64,
-      "valid_on_train": 64,
-      "won": 32,
-      "runtime_ms_sum": 4.701032012235373,
+      "tested": 376,
+      "valid_on_train": 376,
+      "won": 188,
+      "runtime_ms_sum": 30.114257929426458,
       "valid_rate": 1.0,
       "win_rate": 0.5
-    },
-    "solve_recolor_inside_bbox_task": {
-      "tested": 4618,
-      "valid_on_train": 4618,
-      "won": 2162,
-      "runtime_ms_sum": 799.0657570808253,
-      "valid_rate": 1.0,
-      "win_rate": 0.468168
-    },
-    "solve_diagonal_fill_task": {
-      "tested": 944,
-      "valid_on_train": 944,
-      "won": 368,
-      "runtime_ms_sum": 48.02199497135007,
-      "valid_rate": 1.0,
-      "win_rate": 0.389831
-    },
-    "solve_pixel_outlier_task": {
-      "tested": 770,
-      "valid_on_train": 770,
-      "won": 354,
-      "runtime_ms_sum": 221.41575101704802,
-      "valid_rate": 1.0,
-      "win_rate": 0.45974
     },
     "solve_by_color_mapping": {
-      "tested": 176,
-      "valid_on_train": 176,
-      "won": 88,
-      "runtime_ms_sum": 8.79999999999999,
+      "tested": 581,
+      "valid_on_train": 581,
+      "won": 228,
+      "runtime_ms_sum": 20.072001068683676,
       "valid_rate": 1.0,
-      "win_rate": 0.5
+      "win_rate": 0.392427
     },
     "solve_color_permutation_task": {
-      "tested": 88,
-      "valid_on_train": 88,
-      "won": 0,
-      "runtime_ms_sum": 2.1747630125901196,
+      "tested": 357,
+      "valid_on_train": 357,
+      "won": 4,
+      "runtime_ms_sum": 10.789786130715129,
       "valid_rate": 1.0,
-      "win_rate": 0.0
+      "win_rate": 0.011204
     },
     "solve_extract_frame_interior": {
-      "tested": 138,
-      "valid_on_train": 138,
-      "won": 52,
-      "runtime_ms_sum": 601.9822240268695,
+      "tested": 726,
+      "valid_on_train": 726,
+      "won": 275,
+      "runtime_ms_sum": 3277.6214281209946,
       "valid_rate": 1.0,
-      "win_rate": 0.376812
-    },
-    "solve_extract_frame_interior_task": {
-      "tested": 52,
-      "valid_on_train": 52,
-      "won": 0,
-      "runtime_ms_sum": 331.64212500923895,
-      "valid_rate": 1.0,
-      "win_rate": 0.0
+      "win_rate": 0.378788
     },
     "solve_crop": {
-      "tested": 374,
-      "valid_on_train": 374,
-      "won": 79,
-      "runtime_ms_sum": 112.72487751375593,
-      "valid_rate": 1.0,
-      "win_rate": 0.21123
-    },
-    "solve_crop_nonzero_mask": {
-      "tested": 27,
-      "valid_on_train": 27,
-      "won": 9,
-      "runtime_ms_sum": 1.4590269965992775,
-      "valid_rate": 1.0,
-      "win_rate": 0.333333
-    },
-    "solve_remove_empty_rows_cols": {
-      "tested": 104,
-      "valid_on_train": 104,
-      "won": 16,
-      "runtime_ms_sum": 5.282163498122827,
-      "valid_rate": 1.0,
-      "win_rate": 0.153846
-    },
-    "solve_unique_color_object": {
-      "tested": 90,
-      "valid_on_train": 90,
-      "won": 18,
-      "runtime_ms_sum": 25.236488963855663,
-      "valid_rate": 1.0,
-      "win_rate": 0.2
-    },
-    "solve_extract_dominant_color_mask": {
-      "tested": 82,
-      "valid_on_train": 82,
-      "won": 32,
-      "runtime_ms_sum": 5.755492962634889,
-      "valid_rate": 1.0,
-      "win_rate": 0.390244
-    },
-    "solve_smallest_object": {
-      "tested": 350,
-      "valid_on_train": 350,
-      "won": 18,
-      "runtime_ms_sum": 97.00727151721367,
-      "valid_rate": 1.0,
-      "win_rate": 0.051429
-    },
-    "solve_topmost_object": {
-      "tested": 112,
-      "valid_on_train": 112,
+      "tested": 2363,
+      "valid_on_train": 2363,
       "won": 0,
-      "runtime_ms_sum": 16.36290701208054,
+      "runtime_ms_sum": 824.02967250394,
       "valid_rate": 1.0,
       "win_rate": 0.0
     },
-    "solve_bottommost_object": {
-      "tested": 18,
-      "valid_on_train": 18,
+    "solve_crop_nonzero_mask": {
+      "tested": 595,
+      "valid_on_train": 595,
+      "won": 253,
+      "runtime_ms_sum": 46.95440034367948,
+      "valid_rate": 1.0,
+      "win_rate": 0.42521
+    },
+    "solve_remove_empty_rows_cols": {
+      "tested": 610,
+      "valid_on_train": 610,
+      "won": 3,
+      "runtime_ms_sum": 32.086143657693356,
+      "valid_rate": 1.0,
+      "win_rate": 0.004918
+    },
+    "solve_extract_dominant_color_mask": {
+      "tested": 779,
+      "valid_on_train": 779,
+      "won": 175,
+      "runtime_ms_sum": 93.13355415258684,
+      "valid_rate": 1.0,
+      "win_rate": 0.224647
+    },
+    "solve_unique_color_object": {
+      "tested": 420,
+      "valid_on_train": 420,
+      "won": 82,
+      "runtime_ms_sum": 138.19470394128075,
+      "valid_rate": 1.0,
+      "win_rate": 0.195238
+    },
+    "solve_largest_object": {
+      "tested": 534,
+      "valid_on_train": 534,
+      "won": 18,
+      "runtime_ms_sum": 191.39291008622195,
+      "valid_rate": 1.0,
+      "win_rate": 0.033708
+    },
+    "solve_smallest_object": {
+      "tested": 691,
+      "valid_on_train": 691,
+      "won": 88,
+      "runtime_ms_sum": 286.6052558334786,
+      "valid_rate": 1.0,
+      "win_rate": 0.127352
+    },
+    "solve_inner": {
+      "tested": 166,
+      "valid_on_train": 166,
       "won": 0,
-      "runtime_ms_sum": 1.0618409905873705,
+      "runtime_ms_sum": 14.125732021227577,
+      "valid_rate": 1.0,
+      "win_rate": 0.0
+    },
+    "solve_topmost_object": {
+      "tested": 169,
+      "valid_on_train": 169,
+      "won": 0,
+      "runtime_ms_sum": 16.933170073798465,
       "valid_rate": 1.0,
       "win_rate": 0.0
     },
     "solve_leftmost_object": {
-      "tested": 18,
-      "valid_on_train": 18,
+      "tested": 169,
+      "valid_on_train": 169,
       "won": 0,
-      "runtime_ms_sum": 1.0644449903338682,
+      "runtime_ms_sum": 16.648468155040064,
       "valid_rate": 1.0,
       "win_rate": 0.0
     },
     "solve_rightmost_object": {
-      "tested": 18,
-      "valid_on_train": 18,
+      "tested": 169,
+      "valid_on_train": 169,
       "won": 0,
-      "runtime_ms_sum": 1.0248060134472325,
+      "runtime_ms_sum": 16.48786397186086,
       "valid_rate": 1.0,
       "win_rate": 0.0
     },
-    "solve_inner": {
-      "tested": 36,
-      "valid_on_train": 36,
+    "solve_bottommost_object": {
+      "tested": 169,
+      "valid_on_train": 169,
       "won": 0,
-      "runtime_ms_sum": 2.8164500108687207,
+      "runtime_ms_sum": 16.43047709478651,
       "valid_rate": 1.0,
       "win_rate": 0.0
     },
     "solve_object_not_touching_border": {
-      "tested": 18,
-      "valid_on_train": 18,
+      "tested": 169,
+      "valid_on_train": 169,
       "won": 0,
-      "runtime_ms_sum": 1.0270530037814751,
+      "runtime_ms_sum": 16.407634995346143,
       "valid_rate": 1.0,
       "win_rate": 0.0
     },
     "solve_gravity_down": {
-      "tested": 32,
-      "valid_on_train": 32,
-      "won": 16,
-      "runtime_ms_sum": 0.7095479959389195,
+      "tested": 173,
+      "valid_on_train": 173,
+      "won": 86,
+      "runtime_ms_sum": 4.364864819194736,
       "valid_rate": 1.0,
-      "win_rate": 0.5
+      "win_rate": 0.49711
     },
     "solve_connect_horizontal_task": {
-      "tested": 64,
-      "valid_on_train": 64,
-      "won": 32,
-      "runtime_ms_sum": 3.7121420027688146,
+      "tested": 376,
+      "valid_on_train": 376,
+      "won": 188,
+      "runtime_ms_sum": 26.469920161275695,
       "valid_rate": 1.0,
       "win_rate": 0.5
     },
     "solve_mirror_h": {
-      "tested": 250,
-      "valid_on_train": 250,
-      "won": 9,
-      "runtime_ms_sum": 41.44787749100942,
+      "tested": 808,
+      "valid_on_train": 808,
+      "won": 31,
+      "runtime_ms_sum": 77.14628052661965,
       "valid_rate": 1.0,
-      "win_rate": 0.036
+      "win_rate": 0.038366
     },
     "solve_mirror_v": {
-      "tested": 160,
-      "valid_on_train": 160,
-      "won": 9,
-      "runtime_ms_sum": 31.965683005182655,
+      "tested": 152,
+      "valid_on_train": 152,
+      "won": 31,
+      "runtime_ms_sum": 22.693822465555513,
       "valid_rate": 1.0,
-      "win_rate": 0.05625
+      "win_rate": 0.203947
     },
     "solve_rotate_180": {
-      "tested": 172,
-      "valid_on_train": 172,
-      "won": 16,
-      "runtime_ms_sum": 20.791332026419695,
+      "tested": 214,
+      "valid_on_train": 214,
+      "won": 62,
+      "runtime_ms_sum": 22.338796398940985,
       "valid_rate": 1.0,
-      "win_rate": 0.093023
+      "win_rate": 0.28972
     },
     "solve_majority_panels_task": {
-      "tested": 32,
-      "valid_on_train": 32,
-      "won": 16,
-      "runtime_ms_sum": 2.781237999442965,
+      "tested": 185,
+      "valid_on_train": 185,
+      "won": 92,
+      "runtime_ms_sum": 32.72437814575824,
       "valid_rate": 1.0,
-      "win_rate": 0.5
+      "win_rate": 0.497297
     },
     "solve_gravity_up": {
-      "tested": 16,
-      "valid_on_train": 16,
-      "won": 0,
-      "runtime_ms_sum": 0.6769399915356189,
+      "tested": 173,
+      "valid_on_train": 173,
+      "won": 86,
+      "runtime_ms_sum": 7.430080024505514,
       "valid_rate": 1.0,
-      "win_rate": 0.0
-    },
-    "solve_downscale_task": {
-      "tested": 32,
-      "valid_on_train": 32,
-      "won": 16,
-      "runtime_ms_sum": 2.392478010733612,
-      "valid_rate": 1.0,
-      "win_rate": 0.5
-    },
-    "solve_extract_subgrid_task": {
-      "tested": 64,
-      "valid_on_train": 64,
-      "won": 32,
-      "runtime_ms_sum": 1.3954559835838154,
-      "valid_rate": 1.0,
-      "win_rate": 0.5
-    },
-    "solve_scale_dynamic_task": {
-      "tested": 104,
-      "valid_on_train": 104,
-      "won": 52,
-      "runtime_ms_sum": 3.892148000886664,
-      "valid_rate": 1.0,
-      "win_rate": 0.5
+      "win_rate": 0.49711
     },
     "solve_scale_2x": {
-      "tested": 36,
-      "valid_on_train": 36,
+      "tested": 142,
+      "valid_on_train": 142,
+      "won": 70,
+      "runtime_ms_sum": 2.502963098095279,
+      "valid_rate": 1.0,
+      "win_rate": 0.492958
+    },
+    "solve_recolor_inside_bbox_task": {
+      "tested": 448,
+      "valid_on_train": 448,
+      "won": 131,
+      "runtime_ms_sum": 48.53701800232102,
+      "valid_rate": 1.0,
+      "win_rate": 0.292411
+    },
+    "solve_union_two_colors_mask": {
+      "tested": 83,
+      "valid_on_train": 83,
       "won": 0,
-      "runtime_ms_sum": 0.60213098913664,
+      "runtime_ms_sum": 11.60181896574386,
       "valid_rate": 1.0,
       "win_rate": 0.0
     },
     "solve_transpose": {
-      "tested": 92,
-      "valid_on_train": 92,
-      "won": 0,
-      "runtime_ms_sum": 5.01852100569522,
+      "tested": 122,
+      "valid_on_train": 122,
+      "won": 60,
+      "runtime_ms_sum": 1.7475110749956002,
       "valid_rate": 1.0,
-      "win_rate": 0.0
+      "win_rate": 0.491803
     },
     "solve_extract_minimal_tile": {
-      "tested": 32,
-      "valid_on_train": 32,
-      "won": 16,
-      "runtime_ms_sum": 3.249851994041819,
+      "tested": 186,
+      "valid_on_train": 186,
+      "won": 93,
+      "runtime_ms_sum": 19.92226619995563,
       "valid_rate": 1.0,
       "win_rate": 0.5
     },
     "solve_repeat_input_pattern_task": {
-      "tested": 32,
-      "valid_on_train": 32,
-      "won": 16,
-      "runtime_ms_sum": 0.5711420089937747,
+      "tested": 186,
+      "valid_on_train": 186,
+      "won": 93,
+      "runtime_ms_sum": 5.425169890486359,
       "valid_rate": 1.0,
       "win_rate": 0.5
     },
     "solve_swap_two_colors_task": {
-      "tested": 16,
-      "valid_on_train": 16,
+      "tested": 36,
+      "valid_on_train": 36,
       "won": 0,
-      "runtime_ms_sum": 0.37045200224383734,
+      "runtime_ms_sum": 1.0388579823938926,
       "valid_rate": 1.0,
       "win_rate": 0.0
     },
     "solve_rotate_270": {
-      "tested": 84,
-      "valid_on_train": 84,
-      "won": 0,
-      "runtime_ms_sum": 4.997356503736228,
+      "tested": 63,
+      "valid_on_train": 63,
+      "won": 31,
+      "runtime_ms_sum": 1.036500021655229,
       "valid_rate": 1.0,
-      "win_rate": 0.0
+      "win_rate": 0.492063
     },
-    "solve_rotate_90": {
-      "tested": 20,
-      "valid_on_train": 20,
-      "won": 0,
-      "runtime_ms_sum": 2.0344499989732867,
+    "solve_object_translation_task": {
+      "tested": 26,
+      "valid_on_train": 26,
+      "won": 10,
+      "runtime_ms_sum": 5.49735603362933,
       "valid_rate": 1.0,
-      "win_rate": 0.0
+      "win_rate": 0.384615
+    },
+    "solve_object_recolor_correspondence_task": {
+      "tested": 131,
+      "valid_on_train": 131,
+      "won": 65,
+      "runtime_ms_sum": 99.38286102510574,
+      "valid_rate": 1.0,
+      "win_rate": 0.496183
+    },
+    "solve_object_move_recolor_correspondence_task": {
+      "tested": 23,
+      "valid_on_train": 23,
+      "won": 8,
+      "runtime_ms_sum": 15.486643001622724,
+      "valid_rate": 1.0,
+      "win_rate": 0.347826
+    },
+    "solve_object_mapping_by_color_task": {
+      "tested": 623,
+      "valid_on_train": 623,
+      "won": 305,
+      "runtime_ms_sum": 1015.5667289918711,
+      "valid_rate": 1.0,
+      "win_rate": 0.489567
+    },
+    "solve_dsl_task": {
+      "tested": 56,
+      "valid_on_train": 56,
+      "won": 27,
+      "runtime_ms_sum": 15370.21116698088,
+      "valid_rate": 1.0,
+      "win_rate": 0.482143
     }
   },
   "family_success": {
-    "expansion": 2.32,
-    "pattern": 11.64,
-    "color_contextual": 53.08,
-    "frame": 44.28,
-    "shape_preserving": 8.36,
-    "extraction": 5.12,
-    "compression": 3.36,
-    "object_relation": 2.0,
-    "outlier": 7.08,
-    "mask": 0.82
+    "expansion": 8.6,
+    "pattern": 18.18,
+    "color_contextual": 19.46,
+    "frame": 7.74,
+    "extraction": 17.88,
+    "compression": 6.86,
+    "mask": 9.04,
+    "object_relation": 20.4,
+    "shape_preserving": 7.48,
+    "object": 0.24,
+    "geometry": 0.1,
+    "correspondence": 7.6,
+    "dsl": 0.54
   },
   "meta": {
     "version": 1
-  }
+  },
+  "solve_self_tiling": 4,
+  "solve_object_mapping_by_color_task": 68,
+  "solve_by_color_mapping": 7,
+  "solve_extract_frame_interior": 5,
+  "solve_connect_horizontal_task": 4,
+  "solve_object_translation_task": 2,
+  "solve_recolor_inside_bbox_task": 2,
+  "solve_extract_minimal_tile": 2,
+  "solve_repeat_input_pattern_task": 2,
+  "solve_extract_dominant_color_mask": 2,
+  "solve_object_move_recolor_correspondence_task": 2,
+  "solve_largest_object": 1,
+  "solve_smallest_object": 1,
+  "solve_majority_panels_task": 1
 }

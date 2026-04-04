@@ -1,4 +1,3 @@
-# src/solver_registry.py
 """
 Registro central de metadata de solvers.
 
@@ -11,9 +10,6 @@ from typing import Dict, Any, List
 
 
 SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
-    # =========================================================
-    # BASE / GEOMETRY
-    # =========================================================
     "identity_solver": {
         "families": ["shape_preserving"],
         "subfamilies": [],
@@ -31,7 +27,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "crop",
         "cost": 1,
         "preserves_shape": False,
-        "priority_base": 0.72,
+        "priority_base": 0.76,
         "composable": True,
     },
     "solve_mirror_h": {
@@ -105,9 +101,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "composable": True,
     },
 
-    # =========================================================
-    # TILING / PATTERN STATIC
-    # =========================================================
     "solve_tile_2x2": {
         "families": ["expansion", "pattern"],
         "subfamilies": ["tile_or_repeat"],
@@ -165,7 +158,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "frame",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.64,
+        "priority_base": 0.66,
         "composable": True,
     },
     "solve_denoise": {
@@ -175,7 +168,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "denoise",
         "cost": 1,
         "preserves_shape": True,
-        "priority_base": 0.62,
+        "priority_base": 0.64,
         "composable": True,
     },
     "solve_remove_empty_rows_cols": {
@@ -185,7 +178,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "crop",
         "cost": 1,
         "preserves_shape": False,
-        "priority_base": 0.66,
+        "priority_base": 0.70,
         "composable": True,
     },
     "solve_replace_minority": {
@@ -195,7 +188,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "contextual_color",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.68,
+        "priority_base": 0.70,
         "composable": True,
     },
     "solve_gravity_left": {
@@ -219,9 +212,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "composable": True,
     },
 
-    # =========================================================
-    # OBJECT STATIC
-    # =========================================================
     "solve_largest_object": {
         "families": ["extraction", "object_relation"],
         "subfamilies": ["object_rearrangement"],
@@ -229,7 +219,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_select",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.74,
+        "priority_base": 0.78,
         "composable": True,
     },
     "solve_smallest_object": {
@@ -239,7 +229,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_select",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.70,
+        "priority_base": 0.74,
         "composable": True,
     },
     "solve_topmost_object": {
@@ -249,7 +239,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_select",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.66,
+        "priority_base": 0.68,
         "composable": True,
     },
     "solve_bottommost_object": {
@@ -269,7 +259,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_select",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.62,
+        "priority_base": 0.64,
         "composable": True,
     },
     "solve_rightmost_object": {
@@ -279,7 +269,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_select",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.62,
+        "priority_base": 0.64,
         "composable": True,
     },
     "solve_unique_color_object": {
@@ -289,7 +279,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_select",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.76,
+        "priority_base": 0.82,
         "composable": True,
     },
     "solve_object_touching_border": {
@@ -299,7 +289,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_select",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.60,
+        "priority_base": 0.62,
         "composable": True,
     },
     "solve_object_not_touching_border": {
@@ -309,13 +299,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_select",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.60,
+        "priority_base": 0.62,
         "composable": True,
     },
 
-    # =========================================================
-    # CONSTRUCTION STATIC
-    # =========================================================
     "solve_fill_enclosed": {
         "families": ["frame", "color_contextual"],
         "subfamilies": ["frame_interior_fill", "color_inside_outside"],
@@ -323,7 +310,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "fill",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.78,
+        "priority_base": 0.80,
         "composable": True,
     },
     "solve_gravity_down": {
@@ -347,9 +334,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "composable": True,
     },
 
-    # =========================================================
-    # FRAME STATIC
-    # =========================================================
     "solve_extract_largest_frame": {
         "families": ["frame", "extraction"],
         "subfamilies": ["frame_interior_fill"],
@@ -357,7 +341,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "frame",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.76,
+        "priority_base": 0.80,
         "composable": True,
     },
     "solve_extract_frame_interior": {
@@ -367,7 +351,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "frame",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.78,
+        "priority_base": 0.82,
         "composable": True,
     },
     "solve_inside_fill_static": {
@@ -377,13 +361,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "frame",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.80,
+        "priority_base": 0.84,
         "composable": True,
     },
 
-    # =========================================================
-    # MASK STATIC (FASE 12)
-    # =========================================================
     "solve_crop_nonzero_mask": {
         "families": ["extraction", "compression", "mask"],
         "subfamilies": ["crop_or_compress"],
@@ -391,7 +372,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "mask_op",
         "cost": 1,
         "preserves_shape": False,
-        "priority_base": 0.74,
+        "priority_base": 0.82,
         "composable": True,
     },
     "solve_extract_dominant_color_mask": {
@@ -401,7 +382,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "mask_op",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.72,
+        "priority_base": 0.76,
         "composable": True,
     },
     "solve_union_two_colors_mask": {
@@ -411,13 +392,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "mask_op",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.68,
+        "priority_base": 0.70,
         "composable": True,
     },
 
-    # =========================================================
-    # CONNECT / DENOISE / PROJECTION STATIC
-    # =========================================================
     "solve_connect_same_color_pairs": {
         "families": ["pattern", "object_relation"],
         "subfamilies": ["object_rearrangement"],
@@ -425,7 +403,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "connect",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.74,
+        "priority_base": 0.76,
         "composable": True,
     },
     "solve_remove_single_pixel_noise": {
@@ -435,7 +413,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "denoise",
         "cost": 1,
         "preserves_shape": True,
-        "priority_base": 0.82,
+        "priority_base": 0.86,
         "composable": True,
     },
     "solve_line_projection_static": {
@@ -445,7 +423,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "projection",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.72,
+        "priority_base": 0.78,
         "composable": True,
     },
     "solve_extract_minimal_tile": {
@@ -455,13 +433,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "pattern",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.66,
+        "priority_base": 0.70,
         "composable": True,
     },
 
-    # =========================================================
-    # DYNAMIC COLOR
-    # =========================================================
     "solve_by_color_mapping": {
         "families": ["color_contextual"],
         "subfamilies": ["color_swap_global"],
@@ -469,7 +444,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "color_mapping",
         "cost": 1,
         "preserves_shape": True,
-        "priority_base": 0.94,
+        "priority_base": 1.10,
         "composable": False,
     },
     "solve_color_permutation_task": {
@@ -479,7 +454,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "contextual_color",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.82,
+        "priority_base": 0.88,
         "composable": False,
     },
     "solve_recolor_by_indicator": {
@@ -499,7 +474,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "contextual_color",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.80,
+        "priority_base": 0.90,
         "composable": False,
     },
     "solve_recolor_by_neighbor_majority_task": {
@@ -509,7 +484,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "contextual_color",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.82,
+        "priority_base": 0.84,
         "composable": False,
     },
     "solve_fill_zero_with_border_color_task": {
@@ -519,7 +494,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "contextual_color",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.84,
+        "priority_base": 0.92,
         "composable": False,
     },
     "solve_inside_outside_recolor": {
@@ -529,13 +504,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "contextual_color",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.88,
+        "priority_base": 0.94,
         "composable": False,
     },
 
-    # =========================================================
-    # PATTERN / OUTLIER / OVERLAY DYNAMIC
-    # =========================================================
     "solve_pixel_outlier_task": {
         "families": ["outlier", "color_contextual"],
         "subfamilies": ["single_pixel_outlier"],
@@ -543,7 +515,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "outlier",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.86,
+        "priority_base": 0.92,
         "composable": False,
     },
     "solve_diagonal_fill_task": {
@@ -553,7 +525,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "diagonal",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.58,
+        "priority_base": 0.62,
         "composable": False,
     },
     "solve_overlay_and_task": {
@@ -563,7 +535,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "mask_op",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.66,
+        "priority_base": 0.72,
         "composable": False,
     },
     "solve_overlay_or_task": {
@@ -573,7 +545,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "mask_op",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.66,
+        "priority_base": 0.72,
         "composable": False,
     },
     "solve_overlay_xor_task": {
@@ -583,7 +555,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "mask_op",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.66,
+        "priority_base": 0.72,
         "composable": False,
     },
     "solve_majority_panels_task": {
@@ -593,7 +565,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "pattern",
         "cost": 3,
         "preserves_shape": False,
-        "priority_base": 0.54,
+        "priority_base": 0.58,
         "composable": False,
     },
     "solve_connect_horizontal_task": {
@@ -603,7 +575,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "connect",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.74,
+        "priority_base": 0.78,
         "composable": False,
     },
     "solve_connect_vertical_task": {
@@ -613,7 +585,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "connect",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.74,
+        "priority_base": 0.78,
         "composable": False,
     },
     "solve_connect_aligned_points": {
@@ -623,7 +595,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "connect",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.80,
+        "priority_base": 0.84,
         "composable": False,
     },
     "solve_swap_two_colors_task": {
@@ -633,7 +605,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "contextual_color",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.78,
+        "priority_base": 0.84,
         "composable": False,
     },
     "solve_repeat_input_pattern_task": {
@@ -643,13 +615,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "pattern",
         "cost": 3,
         "preserves_shape": False,
-        "priority_base": 0.56,
+        "priority_base": 0.60,
         "composable": False,
     },
 
-    # =========================================================
-    # GEOMETRY DYNAMIC
-    # =========================================================
     "solve_scale_dynamic_task": {
         "families": ["expansion", "pattern"],
         "subfamilies": ["tile_or_repeat"],
@@ -657,7 +626,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "scale",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.68,
+        "priority_base": 0.70,
         "composable": False,
     },
     "solve_downscale_task": {
@@ -667,7 +636,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "scale",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.66,
+        "priority_base": 0.70,
         "composable": False,
     },
     "solve_extract_subgrid_task": {
@@ -677,13 +646,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "crop",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.74,
+        "priority_base": 0.82,
         "composable": False,
     },
 
-    # =========================================================
-    # FRAME DYNAMIC
-    # =========================================================
     "solve_fill_frame_interior_with_border_color_task": {
         "families": ["frame", "color_contextual"],
         "subfamilies": ["frame_interior_fill", "color_inside_outside"],
@@ -691,7 +657,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "frame",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.86,
+        "priority_base": 0.94,
         "composable": False,
     },
     "solve_extract_frame_interior_task": {
@@ -701,13 +667,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "frame",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.78,
+        "priority_base": 0.84,
         "composable": False,
     },
 
-    # =========================================================
-    # OBJECT+ DYNAMIC
-    # =========================================================
     "solve_object_select_plus_task": {
         "families": ["extraction", "object_relation", "color_contextual"],
         "subfamilies": ["object_rearrangement", "recolor_by_object_or_context"],
@@ -715,13 +678,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_select",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.82,
+        "priority_base": 0.86,
         "composable": False,
     },
 
-    # =========================================================
-    # MINIMAL TILE DYNAMIC
-    # =========================================================
     "solve_minimal_tile_task": {
         "families": ["pattern", "compression", "expansion"],
         "subfamilies": ["tile_or_repeat"],
@@ -729,13 +689,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "pattern",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.70,
+        "priority_base": 0.74,
         "composable": False,
     },
 
-    # =========================================================
-    # DENOISE DYNAMIC
-    # =========================================================
     "solve_denoise_singleton_task": {
         "families": ["outlier", "color_contextual"],
         "subfamilies": ["single_pixel_outlier"],
@@ -743,13 +700,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "denoise",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.84,
+        "priority_base": 0.90,
         "composable": False,
     },
 
-    # =========================================================
-    # PROJECTION DYNAMIC
-    # =========================================================
     "solve_line_projection_task": {
         "families": ["pattern", "projection", "object_relation"],
         "subfamilies": [],
@@ -757,13 +711,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "projection",
         "cost": 2,
         "preserves_shape": True,
-        "priority_base": 0.76,
+        "priority_base": 0.84,
         "composable": False,
     },
 
-    # =========================================================
-    # MASK DYNAMIC (FASE 12)
-    # =========================================================
     "solve_mask_rule_task": {
         "families": ["mask", "extraction", "pattern"],
         "subfamilies": ["crop_or_compress"],
@@ -771,13 +722,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "mask_op",
         "cost": 2,
         "preserves_shape": False,
-        "priority_base": 0.78,
+        "priority_base": 0.86,
         "composable": False,
     },
 
-    # =========================================================
-    # DSL DYNAMIC (FASE 12)
-    # =========================================================
     "solve_dsl_task": {
         "families": ["dsl", "object_relation", "mask", "extraction"],
         "subfamilies": ["object_rearrangement", "crop_or_compress"],
@@ -785,13 +733,10 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "dsl",
         "cost": 3,
         "preserves_shape": False,
-        "priority_base": 0.80,
+        "priority_base": 0.88,
         "composable": False,
     },
 
-    # =========================================================
-    # OBJECT CORRESPONDENCE DYNAMIC (FASE 12)
-    # =========================================================
     "solve_object_translation_task": {
         "families": ["object_relation", "correspondence"],
         "subfamilies": ["object_rearrangement"],
@@ -799,7 +744,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_correspondence",
         "cost": 3,
         "preserves_shape": False,
-        "priority_base": 0.82,
+        "priority_base": 0.90,
         "composable": False,
     },
     "solve_object_recolor_correspondence_task": {
@@ -809,23 +754,27 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "object_correspondence",
         "cost": 3,
         "preserves_shape": False,
-        "priority_base": 0.82,
+        "priority_base": 0.90,
+        "composable": False,
+    },
+    "solve_object_mapping_by_color_task": {
+        "families": ["object_relation", "correspondence", "color_contextual"],
+        "subfamilies": ["object_rearrangement", "object_recolor_correspondence"],
+        "mode": "dynamic",
+        "kind": "object_correspondence",
+        "cost": 3,
+        "preserves_shape": False,
+        "priority_base": 0.92,
         "composable": False,
     },
 }
 
 
 def get_solver_name(solver_fn) -> str:
-    """
-    Devuelve nombre estable de solver a partir de la función.
-    """
     return getattr(solver_fn, "__name__", str(solver_fn))
 
 
 def get_solver_meta(solver_name: str) -> Dict[str, Any]:
-    """
-    Metadata del solver. Si no existe, devuelve metadata neutral.
-    """
     return SOLVER_REGISTRY.get(
         solver_name,
         {

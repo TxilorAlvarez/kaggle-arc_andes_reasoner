@@ -3,7 +3,7 @@ Hypothesis ranker para ANDES REASONER.
 
 Objetivo:
 ordenar hipótesis válidas por una métrica más estructural:
-- ajuste al perfil
+- ajuste real sobre train
 - compatibilidad con familias/subfamilias
 - simplicidad
 - historial
@@ -33,6 +33,36 @@ def _is_structurally_hard(profile: Dict[str, Any]) -> bool:
     ])
 
 
+def _train_quality_score(hypothesis: Dict[str, Any]) -> float:
+    """
+    Score por ajuste real en train.
+    Usa cualquier señal disponible sin romper compatibilidad.
+    """
+    score = 0.0
+
+    train_hits = hypothesis.get("train_hits")
+    train_total = hypothesis.get("train_total")
+    train_score = hypothesis.get("train_score")
+    exact_match_count = hypothesis.get("exact_match_count")
+
+    if train_hits is not None and train_total:
+        score += 1.2 * (train_hits / max(1, train_total))
+
+    if train_score is not None:
+        try:
+            score += 0.8 * float(train_score)
+        except Exception:
+            pass
+
+    if exact_match_count is not None and train_total:
+        score += 0.8 * (exact_match_count / max(1, train_total))
+
+    if hypothesis.get("train_passed", False):
+        score += 1.5
+
+    return score
+
+
 def _base_rank_score(
     hypothesis: Dict[str, Any],
     profile: Dict[str, Any],
@@ -54,6 +84,11 @@ def _base_rank_score(
     score = 0.0
 
     # -------------------------------------------------
+    # 0) Ajuste real en train (MUY IMPORTANTE)
+    # -------------------------------------------------
+    score += _train_quality_score(hypothesis)
+
+    # -------------------------------------------------
     # 1) Base del registry
     # -------------------------------------------------
     score += meta.get("priority_base", 0.10)
@@ -62,10 +97,10 @@ def _base_rank_score(
     # 2) Match con top family / top subfamily
     # -------------------------------------------------
     if top_family in solver_families:
-        score += 0.45
+        score += 0.35
 
     if top_subfamily in solver_subfamilies:
-        score += 0.35
+        score += 0.25
 
     # -------------------------------------------------
     # 3) Match global con familias detectadas
@@ -73,25 +108,25 @@ def _base_rank_score(
     fam_overlap = _overlap_count(solver_families, profile_families)
     subfam_overlap = _overlap_count(solver_subfamilies, profile_subfamilies)
 
-    score += min(0.30, 0.10 * fam_overlap)
-    score += min(0.24, 0.08 * subfam_overlap)
+    score += min(0.24, 0.08 * fam_overlap)
+    score += min(0.18, 0.06 * subfam_overlap)
 
     # -------------------------------------------------
-    # 4) Simplicidad
+    # 4) Simplicidad (penalización más fuerte)
     # -------------------------------------------------
     complexity = hypothesis.get("complexity", 1)
-    score += max(0.0, 0.28 - 0.07 * max(0, complexity - 1))
+    score += max(-0.20, 0.25 - 0.10 * max(0, complexity - 1))
 
     # -------------------------------------------------
     # 5) Runtime
     # -------------------------------------------------
     runtime_ms = hypothesis.get("runtime_ms", 0.0)
     if runtime_ms <= 1:
-        score += 0.10
+        score += 0.06
     elif runtime_ms <= 5:
-        score += 0.07
+        score += 0.04
     elif runtime_ms <= 20:
-        score += 0.03
+        score += 0.02
     elif runtime_ms > 60:
         score -= 0.03
 
@@ -99,15 +134,15 @@ def _base_rank_score(
     # 6) Shape preserving bonus
     # -------------------------------------------------
     if profile.get("all_same_shape") and meta.get("preserves_shape"):
-        score += 0.08
+        score += 0.06
 
     # -------------------------------------------------
     # 7) Historial opcional
     # -------------------------------------------------
     if solver_stats:
         solver_hist = solver_stats.get("solver_success", {}).get(solver_name, {})
-        score += 0.18 * solver_hist.get("win_rate", 0.0)
-        score += 0.08 * solver_hist.get("valid_rate", 0.0)
+        score += 0.10 * solver_hist.get("win_rate", 0.0)
+        score += 0.05 * solver_hist.get("valid_rate", 0.0)
 
     # -------------------------------------------------
     # 8) Ajuste estructural especial para tareas difíciles
@@ -116,13 +151,13 @@ def _base_rank_score(
 
     if hard_task:
         if "correspondence" in solver_families:
-            score += 0.18
+            score += 0.28
         if "dsl" in solver_families:
-            score += 0.18
+            score += 0.28
         if "mask" in solver_families:
-            score += 0.14
+            score += 0.18
         if "projection" in solver_families:
-            score += 0.12
+            score += 0.14
         if "object_relation" in solver_families:
             score += 0.12
 
@@ -130,13 +165,13 @@ def _base_rank_score(
     # 9) Penalización suave a color_mapping en tareas difíciles
     # -------------------------------------------------
     if hard_task and solver_name == "solve_by_color_mapping":
-        score -= 0.18
+        score -= 0.20
 
     # -------------------------------------------------
-    # 10) Penalización suave a composiciones largas
+    # 10) Penalización a composiciones largas
     # -------------------------------------------------
     if hypothesis.get("type") == "composition":
-        score -= 0.01
+        score -= 0.05
 
     # -------------------------------------------------
     # 11) Segunda parte de composición
@@ -148,12 +183,12 @@ def _base_rank_score(
         subs2 = meta2.get("subfamilies", [])
 
         if top_family in fams2:
-            score += 0.10
-        if top_subfamily in subs2:
             score += 0.08
+        if top_subfamily in subs2:
+            score += 0.06
 
-        score += min(0.12, 0.04 * _overlap_count(fams2, profile_families))
-        score += min(0.10, 0.03 * _overlap_count(subs2, profile_subfamilies))
+        score += min(0.10, 0.03 * _overlap_count(fams2, profile_families))
+        score += min(0.08, 0.02 * _overlap_count(subs2, profile_subfamilies))
 
     return round(score, 6)
 
@@ -174,7 +209,14 @@ def rank_hypotheses(
         hyp["rank_score"] = _base_rank_score(hyp, profile, routing, solver_stats)
         ranked.append(hyp)
 
-    ranked.sort(key=lambda h: h["rank_score"], reverse=True)
+    ranked.sort(
+        key=lambda h: (
+            h.get("rank_score", 0.0),
+            h.get("train_hits", 0),
+            -h.get("complexity", 1),
+        ),
+        reverse=True,
+    )
     return ranked
 
 
@@ -221,5 +263,7 @@ def summarize_ranked(ranked_hypotheses: List[Dict[str, Any]], top_k: int = 5) ->
             "rank_score": hyp.get("rank_score"),
             "runtime_ms": hyp.get("runtime_ms"),
             "complexity": hyp.get("complexity"),
+            "train_hits": hyp.get("train_hits"),
+            "train_total": hyp.get("train_total"),
         })
     return out
