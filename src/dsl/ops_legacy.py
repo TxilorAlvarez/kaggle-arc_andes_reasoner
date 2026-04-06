@@ -9,7 +9,7 @@ para razonamiento composicional sobre grids, objetos y máscaras.
 
 from typing import List, Tuple, Optional, Dict, Any
 
-from src.dsl_types import (
+from src.dsl_types import ( # type: ignore
     GRID, MASK, OBJECT, OBJECTS, COLOR, POINT, BBOX, SCALAR,
     DSLValue, DSLOperation
 )

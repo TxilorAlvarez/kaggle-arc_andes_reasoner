@@ -22,7 +22,11 @@ from src.dsl.primitives import (
     extract_objects_raw,
     render_object_cropped,
 )
-
+from src.dsl_ops import (
+    op_translate_to_origin,
+    op_duplicate_object_right,
+    op_duplicate_object_down,
+)
 
 Grid = List[List[int]]
 Object = Dict[str, Any]
@@ -47,6 +51,30 @@ class SearchConfig:
     MAX_PROGRAMS_AGGRESSIVE = 1200
     MIN_PARTIAL_SCORE = 0.50
 
+# ============================================================
+# DSL FAMILY CLASSIFICATION (Profile-Guided)
+# ============================================================
+
+OP_FAMILY_KEYWORDS = {
+    "object": ["extract", "select", "render", "bbox"],
+    "geometric": ["rot", "flip", "transpose"],
+    "color": ["recolor", "swap", "map_colors", "keep_only"],
+    "scale": ["upscale", "downscale", "tile"],
+    "symmetry": ["sym", "mirror"],
+    "gravity": ["gravity"],
+    "mask": ["mask", "crop_mask"],
+    "panel": ["panel"],
+}
+
+
+def _program_family(program_ops: List[Dict[str, Any]]) -> Set[str]:
+    families = set()
+    for step in program_ops:
+        name = step.get("name", "")
+        for fam, keywords in OP_FAMILY_KEYWORDS.items():
+            if any(k in name for k in keywords):
+                families.add(fam)
+    return families
 
 # ============================================================
 # SAFE GRID CONVERSION
@@ -1349,6 +1377,41 @@ def _candidate_programs() -> List[List[Dict[str, Any]]]:
         ],
     ])
 
+        # ========================================================
+    # 🔥 NEW: Structural Object Transform Candidates
+    # ========================================================
+
+    programs.extend([
+
+        # Normalize object to origin
+        [
+            {"name": "extract_objects", "fn": _extract_objects, "mode": "objects_from_grid"},
+            {"name": "select_largest", "fn": _select_largest, "mode": "objects_to_object"},
+            {"name": "translate_to_origin", "fn": op_translate_to_origin, "mode": "object_to_grid"},
+        ],
+
+        # Duplicate largest object right
+        [
+            {"name": "extract_objects", "fn": _extract_objects, "mode": "objects_from_grid"},
+            {"name": "select_largest", "fn": _select_largest, "mode": "objects_to_object"},
+            {"name": "duplicate_object_right", "fn": op_duplicate_object_right, "mode": "object_to_grid"},
+        ],
+
+        # Duplicate largest object down
+        [
+            {"name": "extract_objects", "fn": _extract_objects, "mode": "objects_from_grid"},
+            {"name": "select_largest", "fn": _select_largest, "mode": "objects_to_object"},
+            {"name": "duplicate_object_down", "fn": op_duplicate_object_down, "mode": "object_to_grid"},
+        ],
+
+        # Duplicate smallest object right
+        [
+            {"name": "extract_objects", "fn": _extract_objects, "mode": "objects_from_grid"},
+            {"name": "select_smallest", "fn": _select_smallest, "mode": "objects_to_object"},
+            {"name": "duplicate_object_right", "fn": op_duplicate_object_right, "mode": "object_to_grid"},
+        ],
+    ])
+    
     geometric = [
         ("rot90", _rotate_90), ("rot180", _rotate_180),
         ("rot270", _rotate_270), ("flip_h", _flip_horizontal),
@@ -1847,7 +1910,10 @@ def solve_with_dsl(task: dict) -> Optional[Dict[str, Any]]:
 # AGGRESSIVE SOLVER
 # ============================================================
 
-def infer_dsl_program_aggressive(task: dict) -> Optional[Dict[str, Any]]:
+def infer_dsl_program_aggressive(
+    task: dict,
+    dsl_bias: Optional[Dict[str, Any]] = None
+) -> Optional[Dict[str, Any]]:
     _cache.clear()
     start_time = time.time()
     deadline = start_time + SearchConfig.TIMEOUT_AGGRESSIVE
@@ -1861,6 +1927,30 @@ def infer_dsl_program_aggressive(task: dict) -> Optional[Dict[str, Any]]:
     programs.extend(_generate_panel_programs(task))
     programs.extend(_generate_bg_programs(task))
 
+        # ========================================================
+    # PROFILE-GUIDED FILTERING
+    # ========================================================
+
+    if dsl_bias is not None:
+        allowed = set(dsl_bias.get("allowed_families", []))
+        forbidden = set(dsl_bias.get("forbidden_families", []))
+
+        filtered_programs = []
+
+        for prog in programs:
+            families = _program_family(prog)
+
+            if allowed and not families.intersection(allowed):
+                continue
+
+            if forbidden and families.intersection(forbidden):
+                continue
+
+            filtered_programs.append(prog)
+
+        if filtered_programs:
+            programs = filtered_programs
+
     seen = set()
     unique_programs = []
     for p in programs:
@@ -1871,8 +1961,15 @@ def infer_dsl_program_aggressive(task: dict) -> Optional[Dict[str, Any]]:
 
     best_partial = None
     best_partial_score = -1.0
+    # Depth adaptativo
+    max_programs = SearchConfig.MAX_PROGRAMS_AGGRESSIVE
 
-    for program_ops in unique_programs[:SearchConfig.MAX_PROGRAMS_AGGRESSIVE]:
+    if dsl_bias is not None:
+        depth_hint = dsl_bias.get("max_programs")
+        if depth_hint is not None:
+            max_programs = min(max_programs, depth_hint)
+
+    for program_ops in unique_programs[:max_programs]:
         if time.time() > deadline:
             break
 
@@ -1987,8 +2084,11 @@ def apply_dsl_program_aggressive(program_info: Dict[str, Any], task: dict) -> Op
     }
 
 
-def solve_dsl_aggressive(task: dict) -> Optional[Dict[str, Any]]:
-    program = infer_dsl_program_aggressive(task)
+def solve_dsl_aggressive(
+    task: dict,
+    dsl_bias: Optional[Dict[str, Any]] = None
+) -> Optional[Dict[str, Any]]:
+    program = infer_dsl_program_aggressive(task, dsl_bias=dsl_bias)
     if program is None:
         return None
 
@@ -2005,7 +2105,7 @@ def solve_dsl_aggressive(task: dict) -> Optional[Dict[str, Any]]:
 # ============================================================
 
 def solve_with_dsl_multi(task: dict) -> Optional[Dict[str, Any]]:
-    result = solve_dsl_aggressive(task)
+    result = solve_dsl_aggressive(task, dsl_bias=None)
     if result is not None:
         return result
 
@@ -2042,62 +2142,113 @@ def solve_task_dsl(task: dict) -> Optional[Dict[str, Any]]:
 # PATRONES AVANZADOS
 # ============================================================
 
+def _copy_grid(g: Grid) -> Grid:
+    g = _ensure_raw(g)
+    return [row[:] for row in g] if g else g
+
+
 def pad_to_square(g: Grid) -> Grid:
-    h, w = _h(g), _w(g)
-    if h == w: return g
+    g = _ensure_raw(g)
+    if not g:
+        return g
+
+    h, w = _grid_dims(g)
+    if h == w:
+        return g
+
     size = max(h, w)
-    result = [[0]*size for _ in range(size)]
+    result = [[0] * size for _ in range(size)]
+
     for r in range(h):
         for c in range(w):
             result[r][c] = g[r][c]
+
     return result
 
+
 def remove_single_pixels(g: Grid) -> Grid:
-    result = _copy(g)
-    h, w = _h(g), _w(g)
+    g = _ensure_raw(g)
+    if not g:
+        return g
+
+    result = _copy_grid(g)
+    h, w = _grid_dims(g)
+
     for r in range(h):
         for c in range(w):
-            if result[r][c] == 0: continue
+            if result[r][c] == 0:
+                continue
+
             neighbors = 0
-            for dr, dc in [(-1,0),(1,0),(0,-1),(0,1)]:
-                nr, nc = r+dr, c+dc
+            for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+                nr, nc = r + dr, c + dc
                 if 0 <= nr < h and 0 <= nc < w:
                     if result[nr][nc] != 0:
                         neighbors += 1
+
             if neighbors == 0:
                 result[r][c] = 0
+
     return result
+
 
 def connect_diagonals(g: Grid) -> Grid:
-    result = _copy(g)
-    h, w = _h(g), _w(g)
-    for r in range(h-1):
-        for c in range(w-1):
-            if result[r][c] != 0 and result[r+1][c+1] != 0:
-                if result[r][c+1] == 0:
-                    result[r][c+1] = result[r][c]
-                if result[r+1][c] == 0:
-                    result[r+1][c] = result[r][c]
+    g = _ensure_raw(g)
+    if not g:
+        return g
+
+    result = _copy_grid(g)
+    h, w = _grid_dims(g)
+
+    for r in range(h - 1):
+        for c in range(w - 1):
+            if result[r][c] != 0 and result[r + 1][c + 1] != 0:
+                if result[r][c + 1] == 0:
+                    result[r][c + 1] = result[r][c]
+                if result[r + 1][c] == 0:
+                    result[r + 1][c] = result[r][c]
+
     return result
 
+
 def mirror_left_to_right_full(g: Grid) -> Grid:
-    h, w = _h(g), _w(g)
-    if w % 2 != 0: return g
+    g = _ensure_raw(g)
+    if not g:
+        return g
+
+    h, w = _grid_dims(g)
+
+    if w % 2 != 0:
+        return g
+
     half = w // 2
-    result = _copy(g)
+    result = _copy_grid(g)
+
     for r in range(h):
         for c in range(half):
-            result[r][c] = result[r][w-1-c]
+            result[r][c] = result[r][w - 1 - c]
+
     return result
+
 
 def count_colors_as_grid(g: Grid) -> Grid:
     from collections import Counter
-    flat = [c for r in g for c in r if c != 0]
+
+    g = _ensure_raw(g)
+    if not g:
+        return g
+
+    flat = [c for row in g for c in row if c != 0]
     counts = Counter(flat)
-    if not counts: return g
+
+    if not counts:
+        return g
+
     max_count = max(counts.values())
     result = []
+
     for color, count in sorted(counts.items()):
         row = [color] * count + [0] * (max_count - count)
         result.append(row)
+
     return result

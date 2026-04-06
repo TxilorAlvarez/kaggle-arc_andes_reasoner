@@ -777,6 +777,26 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.92,
         "composable": False,
     },
+    "solve_dsl_aggressive_profiled": {
+        "families": ["dsl", "object_relation", "mask", "extraction"],
+        "subfamilies": ["object_rearrangement", "crop_or_compress"],
+        "mode": "dynamic",
+        "kind": "dsl_profiled",
+        "cost": 4,
+        "preserves_shape": False,
+        "priority_base": 1.15, 
+        "composable": False,
+    },
+    "solve_object_translation_graph": {
+        "families": ["object_relation", "correspondence"],
+        "subfamilies": ["object_rearrangement"],
+        "mode": "dynamic",
+        "kind": "graph_translation",
+        "cost": 3,
+        "preserves_shape": True,
+        "priority_base": 1.05,
+        "composable": False,
+    },
 }
 
 

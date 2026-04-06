@@ -11,7 +11,7 @@
 
 ## **1. Resumen ejecutivo**
 
-Este informe analiza la evolución del sistema **ANDES REASONER** desde su estado inicial (4.09% accuracy, solo Tier 1 activo) hasta la **Fase 12**, donde se alcanza **52/1076 correctas (4.83%)** con optimizaciones en el DSL y ensemble.
+Este informe analiza la evolución del sistema **ANDES REASONER** desde su estado inicial (4.09% accuracy, solo Tier 1 activo) hasta la **Fase 12**, donde se alcanza **52/1076 correctas (vg4.83%)** con optimizaciones en el DSL y ensemble.
 
 **Progreso clave:**
 - **Mejora accuracy:** +0.74% absoluto (18% relativa).

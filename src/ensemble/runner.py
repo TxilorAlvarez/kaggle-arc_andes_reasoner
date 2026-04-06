@@ -3,26 +3,29 @@ src/ensemble/runner.py
 
 Integrated Ensemble Runner (Unified Brain)
 
-This version:
-- Uses full task_profile
-- Uses hypothesis_ranker
-- Allows partial DSL to compete
-- Removes internal conflicting scoring logic
-- Keeps budgets and structure
-- Keeps API stable
+Graph + DSL + Static unified version.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from src.task_profile import profile_task
 from src.hypothesis_ranker import rank_hypotheses
 from src.solver_registry import get_solver_meta
+from src.dsl.profile_guidance import derive_dsl_bias
+from src.dsl.search import solve_dsl_aggressive
+from src.solvers.graph_translation_solver import solve_object_translation_graph
 
 
 Grid = List[List[int]]
+
+# ============================================================
+# CONFIG
+# ============================================================
+
+DSL_ONLY_MODE = False   # ✅ ahora desactivado
+GRAPH_ONLY_MODE = False # ✅ útil para pruebas aisladas
 
 
 # ============================================================
@@ -46,7 +49,7 @@ def _safe_call_solver(solver_fn, task: dict) -> Optional[Dict[str, Any]]:
 
 
 # ============================================================
-# Candidate Extraction
+# Candidate Builder
 # ============================================================
 
 def _build_hypothesis(
@@ -59,20 +62,17 @@ def _build_hypothesis(
     train_preds = result.get("train_predictions", [])
     test_preds = result.get("test_predictions", [])
 
-    train_pairs = task["train"]
+    train_pairs = task.get("train", [])
     train_total = len(train_pairs)
 
     train_hits = 0
-    exact_match_count = 0
 
     for pred, pair in zip(train_preds, train_pairs):
         gt = _raw_grid(pair["output"])
         if pred == gt:
             train_hits += 1
-            exact_match_count += 1
 
     train_score = train_hits / train_total if train_total > 0 else 0.0
-
     meta = get_solver_meta(solver_name)
 
     return {
@@ -84,15 +84,14 @@ def _build_hypothesis(
         "train_hits": train_hits,
         "train_total": train_total,
         "train_score": train_score,
-        "exact_match_count": exact_match_count,
         "train_passed": train_score == 1.0,
         "complexity": meta.get("cost", 3),
-        "runtime_ms": 0.0,  # placeholder
+        "runtime_ms": 0.0,
     }
 
 
 # ============================================================
-# Execution Core
+# Main Execution
 # ============================================================
 
 def run_ensemble(
@@ -103,43 +102,101 @@ def run_ensemble(
     solver_stats: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
 
-    static_solvers = solver_bundle.get("static", [])
-    dynamic_solvers = solver_bundle.get("dynamic", [])
-
-    # ✅ Use advanced profiling
     profile = profile_task(task)
+    dsl_bias = derive_dsl_bias(profile)
 
     hypotheses: List[Dict[str, Any]] = []
 
-    # --------------------------------------------------------
-    # Static solvers
-    # --------------------------------------------------------
-    for solver_fn in static_solvers[:static_budget]:
-        solver_name = getattr(solver_fn, "__name__", str(solver_fn))
-        result = _safe_call_solver(solver_fn, task)
-        if result is None:
-            continue
+    # ========================================================
+    # GRAPH ONLY MODE
+    # ========================================================
+    if GRAPH_ONLY_MODE:
+        result = _safe_call_solver(solve_object_translation_graph, task)
+        if result:
+            hyp = _build_hypothesis(
+                "solve_object_translation_graph",
+                "dynamic",
+                result,
+                task,
+            )
+            if hyp:
+                hypotheses.append(hyp)
 
-        hyp = _build_hypothesis(solver_name, "static", result, task)
-        if hyp:
-            hypotheses.append(hyp)
+    # ========================================================
+    # DSL ONLY MODE
+    # ========================================================
+    elif DSL_ONLY_MODE:
+        dsl_result = solve_dsl_aggressive(task, dsl_bias=dsl_bias)
+        if dsl_result:
+            hyp = _build_hypothesis(
+                "solve_dsl_aggressive_profiled",
+                "dynamic",
+                dsl_result,
+                task,
+            )
+            if hyp:
+                hypotheses.append(hyp)
 
-    # --------------------------------------------------------
-    # Dynamic solvers (DSL included)
-    # --------------------------------------------------------
-    for solver_fn in dynamic_solvers[:dynamic_budget]:
-        solver_name = getattr(solver_fn, "__name__", str(solver_fn))
-        result = _safe_call_solver(solver_fn, task)
-        if result is None:
-            continue
+    # ========================================================
+    # NORMAL MODE (RECOMMENDED)
+    # ========================================================
+    else:
 
-        hyp = _build_hypothesis(solver_name, "dynamic", result, task)
-        if hyp:
-            hypotheses.append(hyp)
+        # -------------------------
+        # Static solvers
+        # -------------------------
+        static_solvers = solver_bundle.get("static", [])
+        for solver_fn in static_solvers[:static_budget]:
+            solver_name = getattr(solver_fn, "__name__", str(solver_fn))
+            result = _safe_call_solver(solver_fn, task)
+            if result:
+                hyp = _build_hypothesis(solver_name, "static", result, task)
+                if hyp:
+                    hypotheses.append(hyp)
 
-    # --------------------------------------------------------
+        # -------------------------
+        # Dynamic solvers
+        # -------------------------
+        dynamic_solvers = solver_bundle.get("dynamic", [])
+        for solver_fn in dynamic_solvers[:dynamic_budget]:
+            solver_name = getattr(solver_fn, "__name__", str(solver_fn))
+            result = _safe_call_solver(solver_fn, task)
+            if result:
+                hyp = _build_hypothesis(solver_name, "dynamic", result, task)
+                if hyp:
+                    hypotheses.append(hyp)
+
+        # -------------------------
+        # Graph-based solver
+        # -------------------------
+        graph_result = _safe_call_solver(solve_object_translation_graph, task)
+        if graph_result:
+            hyp = _build_hypothesis(
+                "solve_object_translation_graph",
+                "dynamic",
+                graph_result,
+                task,
+            )
+            if hyp:
+                hypotheses.append(hyp)
+
+        # -------------------------
+        # DSL profiled
+        # -------------------------
+        dsl_result = solve_dsl_aggressive(task, dsl_bias=dsl_bias)
+        if dsl_result:
+            hyp = _build_hypothesis(
+                "solve_dsl_aggressive_profiled",
+                "dynamic",
+                dsl_result,
+                task,
+            )
+            if hyp:
+                hypotheses.append(hyp)
+
+    # ========================================================
     # Fallback
-    # --------------------------------------------------------
+    # ========================================================
     if not hypotheses:
         test_input = _raw_grid(task["test"][0]["input"])
         return {
@@ -151,57 +208,24 @@ def run_ensemble(
             },
         }
 
-    # --------------------------------------------------------
-    # Ranking using FULL structural ranker
-    # --------------------------------------------------------
-    routing = {
-        "top_family": None,
-        "top_subfamily": None,
-    }
-
+    # ========================================================
+    # Ranking
+    # ========================================================
     ranked = rank_hypotheses(
         valid_hypotheses=hypotheses,
         profile=profile,
-        routing=routing,
+        routing={"top_family": None, "top_subfamily": None},
         solver_stats=solver_stats,
     )
 
-    if not ranked:
-        best = hypotheses[0]
-        attempt_1 = best["test_predictions"][0]
-        return {
-            "attempt_1": attempt_1,
-            "attempt_2": attempt_1,
-            "meta": {
-                "profile": profile,
-                "n_candidates": len(hypotheses),
-            },
-        }
-
-    attempt_1_h = ranked[0]
-    attempt_2_h = None
-
-    for cand in ranked[1:]:
-        if cand["solver_name"] != attempt_1_h["solver_name"]:
-            attempt_2_h = cand
-            break
-
-    if attempt_2_h is None and len(ranked) > 1:
-        attempt_2_h = ranked[1]
-
-    attempt_1 = attempt_1_h["test_predictions"][0]
-    attempt_2 = (
-        attempt_2_h["test_predictions"][0]
-        if attempt_2_h
-        else attempt_1
-    )
+    best = ranked[0] if ranked else hypotheses[0]
+    attempt_1 = best["test_predictions"][0]
 
     return {
         "attempt_1": attempt_1,
-        "attempt_2": attempt_2,
+        "attempt_2": attempt_1,
         "meta": {
             "profile": profile,
             "n_candidates": len(hypotheses),
-            "top_candidates": ranked[:5],
         },
     }
