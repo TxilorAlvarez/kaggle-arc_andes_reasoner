@@ -1,18 +1,17 @@
 """
-Centralized solver loading for ANDES REASONER.
+src/solver_setup.py
 
-Purpose:
-- keep runners clean
-- separate execution policy from solver imports
-- support local research and Kaggle-safe submission modes
-- centralize solver inventory growth
-- make integration failures visible
+Centralized solver loading for ANDES REASONER.
+REESCRITO: imports granulares (1 función = 1 try/except).
+
+Fase 13: Added 6 new contextual_color solvers.
 """
 
-from typing import Dict, List
+from typing import Dict, List, Callable
 from src.run_config import RunConfig
 
-def _dedupe_preserve_order(funcs: List):
+
+def _dedupe_preserve_order(funcs: List) -> List:
     seen = set()
     out = []
     for fn in funcs:
@@ -24,407 +23,216 @@ def _dedupe_preserve_order(funcs: List):
     return out
 
 
+def _try_import(module_path: str, func_name: str, report: List[str]):
+    """Importa UNA función de forma segura. Retorna callable o None."""
+    try:
+        import importlib
+        mod = importlib.import_module(module_path)
+        fn = getattr(mod, func_name, None)
+        if fn is not None and callable(fn):
+            return fn
+        report.append(f"⚠️  {func_name} not found in {module_path}")
+        return None
+    except Exception as e:
+        report.append(f"⚠️  {func_name} from {module_path}: {e}")
+        return None
+
+
 def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
-    static_solvers = []
-    dynamic_solvers = []
-    report_lines = []
+    static_solvers: List[Callable] = []
+    dynamic_solvers: List[Callable] = []
+    report_lines: List[str] = []
+
+    def _add_static(module: str, name: str):
+        fn = _try_import(module, name, report_lines)
+        if fn:
+            static_solvers.append(fn)
+
+    def _add_dynamic(module: str, name: str):
+        fn = _try_import(module, name, report_lines)
+        if fn:
+            dynamic_solvers.append(fn)
 
     # ============================================================
-    # BASE SOLVERS
+    # BASE STATIC
     # ============================================================
-    from src.solvers.identity import identity_solver
-    from src.solvers.crop import solve_crop
-    from src.solvers.symmetry import solve_mirror_h, solve_mirror_v
-    from src.solvers.object_transform import solve_largest_object
-    from src.solvers.tiling import solve_tile_2x2, solve_tile_3x3
-    from src.solvers.dsl_solver import solve_dsl_task_soft
-    from src.solvers.geometry import (
-        solve_rotate_90,
-        solve_rotate_180,
-        solve_rotate_270,
-        solve_scale_2x,
-        solve_transpose,
-    )
+    _add_static("src.solvers.identity", "identity_solver")
+    _add_static("src.solvers.crop", "solve_crop")
+    _add_static("src.solvers.symmetry", "solve_mirror_h")
+    _add_static("src.solvers.symmetry", "solve_mirror_v")
+    _add_static("src.solvers.object_transform", "solve_largest_object")
+    _add_static("src.solvers.tiling", "solve_tile_2x2")
+    _add_static("src.solvers.tiling", "solve_tile_3x3")
+    _add_static("src.solvers.geometry", "solve_rotate_90")
+    _add_static("src.solvers.geometry", "solve_rotate_180")
+    _add_static("src.solvers.geometry", "solve_rotate_270")
+    _add_static("src.solvers.geometry", "solve_scale_2x")
+    _add_static("src.solvers.geometry", "solve_transpose")
 
-    base_static = [
-        identity_solver,
-        solve_crop,
-        solve_mirror_h,
-        solve_mirror_v,
-        solve_largest_object,
-        solve_tile_2x2,
-        solve_tile_3x3,
-        solve_rotate_90,
-        solve_rotate_180,
-        solve_rotate_270,
-        solve_scale_2x,
-        solve_transpose,
-    ]
-    static_solvers.extend(base_static)
-    dynamic_solvers.append(solve_dsl_task_soft)
-    report_lines.append(f"✅ Base static solvers: {len(base_static)}")
+    report_lines.append(f"✅ Base static: {len(static_solvers)}")
 
     # ============================================================
-    # LLM-GENERATED STATIC SOLVERS
+    # LLM-GENERATED STATIC
     # ============================================================
     if config.allow_llm_generated_static:
-        try:
-            from src.solvers.llm_generated import solve_alternating_tile, solve_self_tiling
-
-            llm_static = [solve_alternating_tile, solve_self_tiling]
-            static_solvers.extend(llm_static)
-            report_lines.append(f"✅ LLM-generated static solvers: {len(llm_static)}")
-        except ImportError as e:
-            report_lines.append(f"⚠️  LLM-generated static solvers unavailable: {e}")
-    else:
-        report_lines.append("🚫 LLM-generated static solvers disabled by config")
+        _add_static("src.solvers.llm_generated", "solve_alternating_tile")
+        _add_static("src.solvers.llm_generated", "solve_self_tiling")
 
     # ============================================================
-    # CONSTRUCTIVE
+    # CONSTRUCTION
     # ============================================================
-    try:
-        from src.solvers.construction import (
-            solve_fill_enclosed,
-            solve_gravity_down,
-            solve_gravity_up,
-            solve_pixel_outlier_task,
-            solve_diagonal_fill_task,
-        )
-
-        static_part = [solve_fill_enclosed, solve_gravity_down, solve_gravity_up]
-        dynamic_part = [solve_pixel_outlier_task, solve_diagonal_fill_task]
-        static_solvers.extend(static_part)
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Constructive: {len(static_part)} static + {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Constructive unavailable: {e}")
+    _add_static("src.solvers.construction", "solve_fill_enclosed")
+    _add_static("src.solvers.construction", "solve_gravity_down")
+    _add_static("src.solvers.construction", "solve_gravity_up")
+    _add_dynamic("src.solvers.construction", "solve_pixel_outlier_task")
+    _add_dynamic("src.solvers.construction", "solve_diagonal_fill_task")
 
     # ============================================================
     # GEOMETRY DYNAMIC
     # ============================================================
-    try:
-        from src.solvers.geometry import (
-            solve_scale_dynamic_task,
-            solve_downscale_task,
-            solve_extract_subgrid_task,
-        )
-
-        dyn = [
-            solve_scale_dynamic_task,
-            solve_downscale_task,
-            solve_extract_subgrid_task,
-        ]
-        dynamic_solvers.extend(dyn)
-        report_lines.append(f"✅ Geometry dynamic: {len(dyn)}")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Geometry dynamic unavailable: {e}")
+    _add_dynamic("src.solvers.geometry", "solve_scale_dynamic_task")
+    _add_dynamic("src.solvers.geometry", "solve_downscale_task")
+    _add_dynamic("src.solvers.geometry", "solve_extract_subgrid_task")
 
     # ============================================================
-    # COLOR
+    # COLOR (color_rules + contextual_color)
     # ============================================================
-    try:
-        from src.solvers.color_rules import (
-            solve_by_color_mapping,
-            solve_color_permutation_task,
-        )
-        from src.solvers.contextual_color import (
-            solve_recolor_inside_bbox_task,
-            solve_recolor_by_neighbor_majority_task,
-            solve_fill_zero_with_border_color_task,
-        )
+    _add_dynamic("src.solvers.color_rules", "solve_by_color_mapping")
+    _add_dynamic("src.solvers.color_rules", "solve_color_permutation_task")
 
-        dyn = [
-            solve_by_color_mapping,
-            solve_color_permutation_task,
-            solve_recolor_inside_bbox_task,
-            solve_recolor_by_neighbor_majority_task,
-            solve_fill_zero_with_border_color_task,
-        ]
-        dynamic_solvers.extend(dyn)
-        report_lines.append(f"✅ Color dynamic: {len(dyn)}")
-    except (ImportError, AttributeError) as e:
-        report_lines.append(f"⚠️  Color dynamic unavailable: {e}")
+    # Contextual color — existing solvers
+    _add_dynamic("src.solvers.contextual_color", "solve_recolor_inside_bbox_task")
+    _add_dynamic("src.solvers.contextual_color", "solve_recolor_by_neighbor_majority_task")
+    _add_dynamic("src.solvers.contextual_color", "solve_fill_zero_with_border_color_task")
+    _add_dynamic("src.solvers.contextual_color", "solve_recolor_by_indicator")
+
+    # Contextual color — Fase 13 NEW solvers
+    _add_dynamic("src.solvers.contextual_color", "solve_global_color_map_task")
+    _add_dynamic("src.solvers.contextual_color", "solve_fill_enclosed_regions_task")
+    _add_dynamic("src.solvers.contextual_color", "solve_symmetry_completion_task")
+    _add_dynamic("src.solvers.contextual_color", "solve_majority_color_fill_task")
+    _add_dynamic("src.solvers.contextual_color", "solve_replace_color_pair_task")
+    _add_dynamic("src.solvers.contextual_color", "solve_color_by_neighbor_count_task")
+    _add_dynamic("src.solvers.grid_panel", "solve_grid_panel_task")
+
 
     # ============================================================
-    # PATTERNS
+    # PATTERNS (megamódulo)
     # ============================================================
-    try:
-        from src.solvers.patterns import (
-            solve_border,
-            solve_inner,
-            solve_denoise,
-            solve_remove_empty_rows_cols,
-            solve_replace_minority,
-            solve_gravity_left,
-            solve_gravity_right,
-            solve_overlay_and_task,
-            solve_overlay_or_task,
-            solve_overlay_xor_task,
-            solve_majority_panels_task,
-            solve_connect_horizontal_task,
-            solve_connect_vertical_task,
-            solve_swap_two_colors_task,
-            solve_repeat_input_pattern_task,
-        )
-
-        static_part = [
-            solve_border,
-            solve_inner,
-            solve_denoise,
-            solve_remove_empty_rows_cols,
-            solve_replace_minority,
-            solve_gravity_left,
-            solve_gravity_right,
-        ]
-        dynamic_part = [
-            solve_overlay_and_task,
-            solve_overlay_or_task,
-            solve_overlay_xor_task,
-            solve_majority_panels_task,
-            solve_connect_horizontal_task,
-            solve_connect_vertical_task,
-            solve_swap_two_colors_task,
-            solve_repeat_input_pattern_task,
-        ]
-        static_solvers.extend(static_part)
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Patterns: {len(static_part)} static + {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Patterns unavailable: {e}")
+    _add_static("src.solvers.patterns", "solve_border")
+    _add_static("src.solvers.patterns", "solve_inner")
+    _add_static("src.solvers.patterns", "solve_denoise")
+    _add_static("src.solvers.patterns", "solve_remove_empty_rows_cols")
+    _add_static("src.solvers.patterns", "solve_replace_minority")
+    _add_static("src.solvers.patterns", "solve_gravity_left")
+    _add_static("src.solvers.patterns", "solve_gravity_right")
+    _add_dynamic("src.solvers.patterns", "solve_overlay_and_task")
+    _add_dynamic("src.solvers.patterns", "solve_overlay_or_task")
+    _add_dynamic("src.solvers.patterns", "solve_overlay_xor_task")
+    _add_dynamic("src.solvers.patterns", "solve_majority_panels_task")
+    _add_dynamic("src.solvers.patterns", "solve_connect_horizontal_task")
+    _add_dynamic("src.solvers.patterns", "solve_connect_vertical_task")
+    _add_dynamic("src.solvers.patterns", "solve_swap_two_colors_task")
+    _add_dynamic("src.solvers.patterns", "solve_repeat_input_pattern_task")
 
     # ============================================================
     # OBJECT SELECTION
     # ============================================================
-    try:
-        from src.solvers.object_select import (
-            solve_smallest_object,
-            solve_topmost_object,
-            solve_bottommost_object,
-            solve_leftmost_object,
-            solve_rightmost_object,
-            solve_unique_color_object,
-            solve_object_touching_border,
-            solve_object_not_touching_border,
-        )
+    _add_static("src.solvers.object_select", "solve_smallest_object")
+    _add_static("src.solvers.object_select", "solve_topmost_object")
+    _add_static("src.solvers.object_select", "solve_bottommost_object")
+    _add_static("src.solvers.object_select", "solve_leftmost_object")
+    _add_static("src.solvers.object_select", "solve_rightmost_object")
+    _add_static("src.solvers.object_select", "solve_unique_color_object")
+    _add_static("src.solvers.object_select", "solve_object_touching_border")
+    _add_static("src.solvers.object_select", "solve_object_not_touching_border")
 
-        static_part = [
-            solve_smallest_object,
-            solve_topmost_object,
-            solve_bottommost_object,
-            solve_leftmost_object,
-            solve_rightmost_object,
-            solve_unique_color_object,
-            solve_object_touching_border,
-            solve_object_not_touching_border,
-        ]
-        static_solvers.extend(static_part)
-        report_lines.append(f"✅ Object-centric: {len(static_part)} static")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Object-centric unavailable: {e}")
+    # ============================================================
+    # OBJECT SELECT PLUS
+    # Note: _dedupe_preserve_order removes duplicates by function name.
+    # If object_select_plus has DIFFERENT implementations of
+    # solve_smallest_object etc., they'll be dropped. Only the
+    # first registered version (from object_select) survives.
+    # The unique solver here is solve_object_select_plus_task.
+    # ============================================================
+    _add_dynamic("src.solvers.object_select_plus", "solve_object_select_plus_task")
 
     # ============================================================
     # FRAME RULES
     # ============================================================
-    try:
-        from src.solvers.frame_rules import (
-            solve_extract_largest_frame,
-            solve_extract_frame_interior,
-            solve_fill_frame_interior_with_border_color_task,
-            solve_extract_frame_interior_task,
-        )
-
-        static_part = [
-            solve_extract_largest_frame,
-            solve_extract_frame_interior,
-        ]
-        dynamic_part = [
-            solve_fill_frame_interior_with_border_color_task,
-            solve_extract_frame_interior_task,
-        ]
-        static_solvers.extend(static_part)
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Frame rules: {len(static_part)} static + {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Frame rules unavailable: {e}")
+    _add_static("src.solvers.frame_rules", "solve_extract_largest_frame")
+    _add_static("src.solvers.frame_rules", "solve_extract_frame_interior")
+    _add_dynamic("src.solvers.frame_rules", "solve_fill_frame_interior_with_border_color_task")
+    _add_dynamic("src.solvers.frame_rules", "solve_extract_frame_interior_task")
 
     # ============================================================
     # INSIDE / OUTSIDE
     # ============================================================
-    try:
-        from src.solvers.inside_outside import (
-            solve_inside_fill_static,
-            solve_inside_outside_recolor,
-        )
-
-        static_part = [solve_inside_fill_static]
-        dynamic_part = [solve_inside_outside_recolor]
-        static_solvers.extend(static_part)
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Inside/Outside: {len(static_part)} static + {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Inside/Outside unavailable: {e}")
+    _add_static("src.solvers.inside_outside", "solve_inside_fill_static")
+    _add_dynamic("src.solvers.inside_outside", "solve_inside_outside_recolor")
 
     # ============================================================
     # CONNECT POINTS
     # ============================================================
-    try:
-        from src.solvers.connect_points import (
-            solve_connect_same_color_pairs,
-            solve_connect_aligned_points,
-        )
-
-        static_part = [solve_connect_same_color_pairs]
-        dynamic_part = [solve_connect_aligned_points]
-        static_solvers.extend(static_part)
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Connect points: {len(static_part)} static + {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Connect points unavailable: {e}")
+    _add_static("src.solvers.connect_points", "solve_connect_same_color_pairs")
+    _add_dynamic("src.solvers.connect_points", "solve_connect_aligned_points")
 
     # ============================================================
     # DENOISE
     # ============================================================
-    try:
-        from src.solvers.denoise import (
-            solve_remove_single_pixel_noise,
-            solve_denoise_singleton_task,
-        )
-
-        static_part = [solve_remove_single_pixel_noise]
-        dynamic_part = [solve_denoise_singleton_task]
-        static_solvers.extend(static_part)
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Denoise: {len(static_part)} static + {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Denoise unavailable: {e}")
+    _add_static("src.solvers.denoise", "solve_remove_single_pixel_noise")
+    _add_dynamic("src.solvers.denoise", "solve_denoise_singleton_task")
 
     # ============================================================
     # LINE PROJECTION
     # ============================================================
-    try:
-        from src.solvers.line_projection import (
-            solve_line_projection_static,
-            solve_line_projection_task,
-        )
-
-        static_part = [solve_line_projection_static]
-        dynamic_part = [solve_line_projection_task]
-        static_solvers.extend(static_part)
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Line projection: {len(static_part)} static + {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Line projection unavailable: {e}")
-
-    # ============================================================
-    # OBJECT+
-    # ============================================================
-    try:
-        from src.solvers.object_select_plus import (
-            solve_smallest_object as solve_smallest_object_plus,
-            solve_unique_color_object as solve_unique_color_object_plus,
-            solve_topmost_object as solve_topmost_object_plus,
-            solve_object_select_plus_task,
-        )
-
-        static_part = [
-            solve_smallest_object_plus,
-            solve_unique_color_object_plus,
-            solve_topmost_object_plus,
-        ]
-        dynamic_part = [solve_object_select_plus_task]
-        static_solvers.extend(static_part)
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Object+: {len(static_part)} static + {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Object+ unavailable: {e}")
+    _add_static("src.solvers.line_projection", "solve_line_projection_static")
+    _add_dynamic("src.solvers.line_projection", "solve_line_projection_task")
 
     # ============================================================
     # MINIMAL TILE
     # ============================================================
-    try:
-        from src.solvers.minimal_tile import (
-            solve_extract_minimal_tile,
-            solve_minimal_tile_task,
-        )
-
-        static_part = [solve_extract_minimal_tile]
-        dynamic_part = [solve_minimal_tile_task]
-        static_solvers.extend(static_part)
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Minimal tile: {len(static_part)} static + {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Minimal tile unavailable: {e}")
+    _add_static("src.solvers.minimal_tile", "solve_extract_minimal_tile")
+    _add_dynamic("src.solvers.minimal_tile", "solve_minimal_tile_task")
 
     # ============================================================
     # DSL
     # ============================================================
-    try:
-        from src.solvers.dsl_solver import solve_dsl_task
-
-        dynamic_part = [solve_dsl_task]
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ DSL solver: {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  DSL solver unavailable: {e}")
+    _add_dynamic("src.solvers.dsl_solver", "solve_dsl_task")
+    _add_dynamic("src.solvers.dsl_solver", "solve_dsl_task_soft")
+    _add_dynamic("src.solvers.dsl_solver", "solve_dsl_aggressive_profiled")
 
     # ============================================================
     # MASK OPS
     # ============================================================
-    try:
-        from src.solvers.mask_ops import (
-            solve_crop_nonzero_mask,
-            solve_extract_dominant_color_mask,
-            solve_union_two_colors_mask,
-            solve_mask_rule_task,
-        )
-
-        static_part = [
-            solve_crop_nonzero_mask,
-            solve_extract_dominant_color_mask,
-            solve_union_two_colors_mask,
-        ]
-        dynamic_part = [solve_mask_rule_task]
-        static_solvers.extend(static_part)
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Mask ops: {len(static_part)} static + {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Mask ops unavailable: {e}")
+    _add_static("src.solvers.mask_ops", "solve_crop_nonzero_mask")
+    _add_static("src.solvers.mask_ops", "solve_extract_dominant_color_mask")
+    _add_static("src.solvers.mask_ops", "solve_union_two_colors_mask")
+    _add_dynamic("src.solvers.mask_ops", "solve_mask_rule_task")
 
     # ============================================================
-    # OBJECT CORRESPONDENCE
+    # OBJECT CORRESPONDENCE (fuera de solvers/)
     # ============================================================
-    try:
-        from src.object_correspondence import (
-            solve_object_translation_task,
-            solve_object_recolor_correspondence_task,
-            solve_object_move_recolor_correspondence_task,
-            solve_object_delete_correspondence_task,
-            solve_single_object_selection_task,
-        )
-
-        dynamic_part = [
-            solve_object_translation_task,
-            solve_object_recolor_correspondence_task,
-            solve_object_move_recolor_correspondence_task,
-            solve_object_delete_correspondence_task,
-            solve_single_object_selection_task,
-        ]
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Object correspondence: {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Object correspondence unavailable: {e}")
+    _add_dynamic("src.object_correspondence", "solve_object_translation_task")
+    _add_dynamic("src.object_correspondence", "solve_object_recolor_correspondence_task")
+    _add_dynamic("src.object_correspondence", "solve_object_move_recolor_correspondence_task")
+    _add_dynamic("src.object_correspondence", "solve_object_delete_correspondence_task")
+    _add_dynamic("src.object_correspondence", "solve_single_object_selection_task")
 
     # ============================================================
     # OBJECT ENGINE
     # ============================================================
-    try:
-        from src.solvers.object_engine import solve_object_mapping_by_color_task
+    _add_dynamic("src.solvers.object_engine", "solve_object_mapping_by_color_task")
 
-        dynamic_part = [solve_object_mapping_by_color_task]
-        dynamic_solvers.extend(dynamic_part)
-        report_lines.append(f"✅ Object Engine: {len(dynamic_part)} dynamic")
-    except ImportError as e:
-        report_lines.append(f"⚠️  Object Engine unavailable: {e}")
+    # ============================================================
+    # GRAPH TRANSLATION
+    # ============================================================
+    _add_dynamic("src.solvers.graph_translation_solver", "solve_object_translation_graph")
+
+    # ============================================================
+    # PROGRAM SYNTHESIS
+    # ============================================================
+    _add_dynamic("src.solvers.object_transform", "solve_program_synthesis")
 
     # ============================================================
     # FINAL CLEANUP
@@ -439,5 +247,4 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
         "static": static_solvers,
         "dynamic": dynamic_solvers,
         "report_lines": report_lines,
-        "dynamic_solvers": dynamic_solvers
     }

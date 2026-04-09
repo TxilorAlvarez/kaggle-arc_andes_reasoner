@@ -1,4 +1,6 @@
 """
+src/solver_registry.py
+
 Registro central de metadata de solvers.
 
 Objetivo:
@@ -6,7 +8,52 @@ describir familias, subfamilias, tipo, costo y compatibilidad
 de cada solver para routing, scheduling y ranking.
 """
 
-from typing import Dict, Any, List
+from __future__ import annotations
+
+import importlib
+from typing import Dict, Any, List, Optional, Callable, Tuple
+
+
+DEFAULT_SOLVER_META: Dict[str, Any] = {
+    "families": [],
+    "subfamilies": [],
+    "mode": "static",
+    "kind": "unknown",
+    "cost": 3,
+    "preserves_shape": False,
+    "priority_base": 0.10,
+    "composable": True,
+}
+
+
+VALID_MODES = {"static", "dynamic"}
+VALID_KINDS = {
+    "identity",
+    "crop",
+    "geometry",
+    "scale",
+    "tile",
+    "pattern",
+    "frame",
+    "denoise",
+    "contextual_color",
+    "gravity",
+    "object_select",
+    "fill",
+    "mask_op",
+    "color_mapping",
+    "outlier",
+    "diagonal",
+    "connect",
+    "projection",
+    "dsl",
+    "dsl_soft",
+    "dsl_profiled",
+    "object_correspondence",
+    "graph_translation",
+    "synthesis",
+    "unknown",
+}
 
 
 SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
@@ -100,7 +147,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.50,
         "composable": True,
     },
-
     "solve_tile_2x2": {
         "families": ["expansion", "pattern"],
         "subfamilies": ["tile_or_repeat"],
@@ -211,7 +257,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.40,
         "composable": True,
     },
-
     "solve_largest_object": {
         "families": ["extraction", "object_relation"],
         "subfamilies": ["object_rearrangement"],
@@ -302,7 +347,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.62,
         "composable": True,
     },
-
     "solve_fill_enclosed": {
         "families": ["frame", "color_contextual"],
         "subfamilies": ["frame_interior_fill", "color_inside_outside"],
@@ -333,7 +377,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.40,
         "composable": True,
     },
-
     "solve_extract_largest_frame": {
         "families": ["frame", "extraction"],
         "subfamilies": ["frame_interior_fill"],
@@ -364,7 +407,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.84,
         "composable": True,
     },
-
     "solve_crop_nonzero_mask": {
         "families": ["extraction", "compression", "mask"],
         "subfamilies": ["crop_or_compress"],
@@ -395,7 +437,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.70,
         "composable": True,
     },
-
     "solve_connect_same_color_pairs": {
         "families": ["pattern", "object_relation"],
         "subfamilies": ["object_rearrangement"],
@@ -418,7 +459,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
     },
     "solve_line_projection_static": {
         "families": ["pattern", "object_relation", "projection"],
-        "subfamilies": ["tile_or_repeat"],
+        "subfamilies": ["projection_lines"],
         "mode": "static",
         "kind": "projection",
         "cost": 2,
@@ -436,7 +477,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.70,
         "composable": True,
     },
-
     "solve_by_color_mapping": {
         "families": ["color_contextual"],
         "subfamilies": ["color_swap_global"],
@@ -507,7 +547,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.94,
         "composable": False,
     },
-
     "solve_pixel_outlier_task": {
         "families": ["outlier", "color_contextual"],
         "subfamilies": ["single_pixel_outlier"],
@@ -618,7 +657,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.60,
         "composable": False,
     },
-
     "solve_scale_dynamic_task": {
         "families": ["expansion", "pattern"],
         "subfamilies": ["tile_or_repeat"],
@@ -649,7 +687,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.82,
         "composable": False,
     },
-
     "solve_fill_frame_interior_with_border_color_task": {
         "families": ["frame", "color_contextual"],
         "subfamilies": ["frame_interior_fill", "color_inside_outside"],
@@ -670,7 +707,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.84,
         "composable": False,
     },
-
     "solve_object_select_plus_task": {
         "families": ["extraction", "object_relation", "color_contextual"],
         "subfamilies": ["object_rearrangement", "recolor_by_object_or_context"],
@@ -681,7 +717,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.86,
         "composable": False,
     },
-
     "solve_minimal_tile_task": {
         "families": ["pattern", "compression", "expansion"],
         "subfamilies": ["tile_or_repeat"],
@@ -692,7 +727,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.74,
         "composable": False,
     },
-
     "solve_denoise_singleton_task": {
         "families": ["outlier", "color_contextual"],
         "subfamilies": ["single_pixel_outlier"],
@@ -703,10 +737,9 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.90,
         "composable": False,
     },
-
     "solve_line_projection_task": {
         "families": ["pattern", "projection", "object_relation"],
-        "subfamilies": [],
+        "subfamilies": ["projection_lines"],
         "mode": "dynamic",
         "kind": "projection",
         "cost": 2,
@@ -714,7 +747,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.84,
         "composable": False,
     },
-
     "solve_mask_rule_task": {
         "families": ["mask", "extraction", "pattern"],
         "subfamilies": ["crop_or_compress"],
@@ -725,7 +757,6 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.86,
         "composable": False,
     },
-
     "solve_dsl_task": {
         "families": ["dsl", "object_relation", "mask", "extraction"],
         "subfamilies": ["object_rearrangement", "crop_or_compress"],
@@ -736,10 +767,9 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.88,
         "composable": False,
     },
-
     "solve_object_translation_task": {
         "families": ["object_relation", "correspondence"],
-        "subfamilies": ["object_rearrangement"],
+        "subfamilies": ["object_translation"],
         "mode": "dynamic",
         "kind": "object_correspondence",
         "cost": 3,
@@ -749,7 +779,7 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
     },
     "solve_object_recolor_correspondence_task": {
         "families": ["object_relation", "correspondence", "color_contextual"],
-        "subfamilies": ["recolor_by_object_or_context", "object_rearrangement"],
+        "subfamilies": ["recolor_by_object_or_context", "object_recolor_correspondence"],
         "mode": "dynamic",
         "kind": "object_correspondence",
         "cost": 3,
@@ -784,12 +814,12 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "kind": "dsl_profiled",
         "cost": 4,
         "preserves_shape": False,
-        "priority_base": 1.15, 
+        "priority_base": 1.15,
         "composable": False,
     },
     "solve_object_translation_graph": {
         "families": ["object_relation", "correspondence"],
-        "subfamilies": ["object_rearrangement"],
+        "subfamilies": ["object_translation"],
         "mode": "dynamic",
         "kind": "graph_translation",
         "cost": 3,
@@ -797,28 +827,35 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 1.05,
         "composable": False,
     },
+    "solve_program_synthesis": {
+        "families": ["dsl", "object_relation", "mask"],
+        "subfamilies": ["program_synthesis"],
+        "mode": "dynamic",
+        "kind": "synthesis",
+        "cost": 5,
+        "preserves_shape": False,
+        "priority_base": 1.20,
+        "composable": False,
+    },
 }
 
 
-
-def get_solver_name(solver_fn) -> str:
+def get_solver_name(solver_fn: Callable) -> str:
     return getattr(solver_fn, "__name__", str(solver_fn))
 
 
 def get_solver_meta(solver_name: str) -> Dict[str, Any]:
-    return SOLVER_REGISTRY.get(
-        solver_name,
-        {
-            "families": [],
-            "subfamilies": [],
-            "mode": "static",
-            "kind": "unknown",
-            "cost": 3,
-            "preserves_shape": False,
-            "priority_base": 0.10,
-            "composable": True,
-        },
-    )
+    meta = dict(DEFAULT_SOLVER_META)
+    meta.update(SOLVER_REGISTRY.get(solver_name, {}))
+    return meta
+
+
+def has_solver(solver_name: str) -> bool:
+    return solver_name in SOLVER_REGISTRY
+
+
+def list_solver_names() -> List[str]:
+    return sorted(SOLVER_REGISTRY.keys())
 
 
 def list_known_families() -> List[str]:
@@ -833,3 +870,256 @@ def list_known_subfamilies() -> List[str]:
     for meta in SOLVER_REGISTRY.values():
         subs.update(meta.get("subfamilies", []))
     return sorted(subs)
+
+
+def list_solver_names_by_family(family_name: str) -> List[str]:
+    return sorted(
+        [
+            solver_name
+            for solver_name, meta in SOLVER_REGISTRY.items()
+            if family_name in meta.get("families", [])
+        ]
+    )
+
+
+def list_solver_names_by_subfamily(subfamily_name: str) -> List[str]:
+    return sorted(
+        [
+            solver_name
+            for solver_name, meta in SOLVER_REGISTRY.items()
+            if subfamily_name in meta.get("subfamilies", [])
+        ]
+    )
+
+
+def list_solver_names_by_mode(mode: str) -> List[str]:
+    return sorted(
+        [
+            solver_name
+            for solver_name, meta in SOLVER_REGISTRY.items()
+            if meta.get("mode") == mode
+        ]
+    )
+
+
+def get_primary_family(solver_name: str) -> Optional[str]:
+    families = get_solver_meta(solver_name).get("families", [])
+    return families[0] if families else None
+
+
+def get_primary_subfamily(solver_name: str) -> Optional[str]:
+    subfamilies = get_solver_meta(solver_name).get("subfamilies", [])
+    return subfamilies[0] if subfamilies else None
+
+
+def get_solver_mode(solver_name: str) -> str:
+    return str(get_solver_meta(solver_name).get("mode", "static"))
+
+
+def get_solver_priority_base(solver_name: str) -> float:
+    return float(get_solver_meta(solver_name).get("priority_base", 0.10))
+
+
+def get_solver_cost(solver_name: str) -> int:
+    return int(get_solver_meta(solver_name).get("cost", 3))
+
+
+def solver_preserves_shape(solver_name: str) -> bool:
+    return bool(get_solver_meta(solver_name).get("preserves_shape", False))
+
+
+def solver_is_composable(solver_name: str) -> bool:
+    return bool(get_solver_meta(solver_name).get("composable", True))
+
+
+def build_family_solver_pairs(
+    solver_functions: List[Callable],
+    allow_multi_family: bool = False,
+) -> List[Tuple[str, Callable]]:
+    """
+    Construye pares (family, solver_fn) desde una lista de callables.
+    """
+    pairs: List[Tuple[str, Callable]] = []
+
+    for solver_fn in solver_functions:
+        solver_name = get_solver_name(solver_fn)
+        meta = get_solver_meta(solver_name)
+        families = meta.get("families", [])
+
+        if not families:
+            continue
+
+        if allow_multi_family:
+            for family in families:
+                pairs.append((family, solver_fn))
+        else:
+            pairs.append((families[0], solver_fn))
+
+    return pairs
+
+
+def build_solver_subfamily_map(
+    solver_functions: Optional[List[Callable]] = None
+) -> Dict[str, str]:
+    """
+    Devuelve mapping solver_name -> primary_subfamily.
+    Si solver_functions es None, usa todo el registry.
+    """
+    mapping: Dict[str, str] = {}
+
+    if solver_functions is None:
+        solver_names = list_solver_names()
+    else:
+        solver_names = [get_solver_name(fn) for fn in solver_functions]
+
+    for solver_name in solver_names:
+        subfamily = get_primary_subfamily(solver_name)
+        if subfamily:
+            mapping[solver_name] = subfamily
+
+    return mapping
+
+
+def build_solver_type_map(
+    solver_functions: Optional[List[Callable]] = None
+) -> Dict[str, str]:
+    """
+    Devuelve mapping solver_name -> mode.
+    """
+    mapping: Dict[str, str] = {}
+
+    if solver_functions is None:
+        solver_names = list_solver_names()
+    else:
+        solver_names = [get_solver_name(fn) for fn in solver_functions]
+
+    for solver_name in solver_names:
+        mapping[solver_name] = get_solver_mode(solver_name)
+
+    return mapping
+
+
+def build_solver_priority_base_map(
+    solver_functions: Optional[List[Callable]] = None
+) -> Dict[str, float]:
+    mapping: Dict[str, float] = {}
+
+    if solver_functions is None:
+        solver_names = list_solver_names()
+    else:
+        solver_names = [get_solver_name(fn) for fn in solver_functions]
+
+    for solver_name in solver_names:
+        mapping[solver_name] = get_solver_priority_base(solver_name)
+
+    return mapping
+
+
+def validate_solver_registry() -> List[str]:
+    """
+    Devuelve lista de problemas encontrados.
+    """
+    issues: List[str] = []
+
+    for solver_name, meta in SOLVER_REGISTRY.items():
+        families = meta.get("families", [])
+        subfamilies = meta.get("subfamilies", [])
+        mode = meta.get("mode")
+        kind = meta.get("kind")
+        cost = meta.get("cost")
+        priority_base = meta.get("priority_base")
+
+        if not isinstance(families, list):
+            issues.append(f"{solver_name}: 'families' must be a list")
+        if not isinstance(subfamilies, list):
+            issues.append(f"{solver_name}: 'subfamilies' must be a list")
+        if mode not in VALID_MODES:
+            issues.append(f"{solver_name}: invalid mode '{mode}'")
+        if kind not in VALID_KINDS:
+            issues.append(f"{solver_name}: invalid kind '{kind}'")
+        if not isinstance(cost, int) or cost < 0:
+            issues.append(f"{solver_name}: invalid cost '{cost}'")
+        if not isinstance(priority_base, (int, float)) or priority_base < 0:
+            issues.append(f"{solver_name}: invalid priority_base '{priority_base}'")
+        if not families:
+            issues.append(f"{solver_name}: no families assigned")
+
+    return issues
+
+
+def resolve_solver_callable(
+    solver_name: str,
+    module_candidates: Optional[List[str]] = None,
+) -> Optional[Callable]:
+    """
+    Intenta resolver el callable real de un solver por nombre.
+    Útil si el registry guarda metadata pero no el objeto función.
+    """
+    module_candidates = module_candidates or [
+        "src.solvers",
+        "solvers",
+    ]
+
+    for module_name in module_candidates:
+        try:
+            module = importlib.import_module(module_name)
+            if hasattr(module, solver_name):
+                solver_fn = getattr(module, solver_name)
+                if callable(solver_fn):
+                    return solver_fn
+        except Exception:
+            continue
+
+    return None
+
+
+def build_registry_items(
+    solver_functions: Optional[List[Callable]] = None
+) -> List[Dict[str, Any]]:
+    """
+    Devuelve items uniformes:
+    {
+        "name": ...,
+        "family": ...,
+        "families": ...,
+        "subfamily": ...,
+        "subfamilies": ...,
+        "mode": ...,
+        "kind": ...,
+        "cost": ...,
+        "priority_base": ...,
+        "solver": callable|None,
+    }
+    """
+    items: List[Dict[str, Any]] = []
+
+    if solver_functions is None:
+        solver_names = list_solver_names()
+        solver_fn_map: Dict[str, Optional[Callable]] = {
+            name: None for name in solver_names
+        }
+    else:
+        solver_names = [get_solver_name(fn) for fn in solver_functions]
+        solver_fn_map = {get_solver_name(fn): fn for fn in solver_functions}
+
+    for solver_name in solver_names:
+        meta = get_solver_meta(solver_name)
+        families = meta.get("families", [])
+        subfamilies = meta.get("subfamilies", [])
+
+        items.append({
+            "name": solver_name,
+            "family": families[0] if families else None,
+            "families": families,
+            "subfamily": subfamilies[0] if subfamilies else None,
+            "subfamilies": subfamilies,
+            "mode": meta.get("mode"),
+            "kind": meta.get("kind"),
+            "cost": meta.get("cost"),
+            "preserves_shape": meta.get("preserves_shape"),
+            "priority_base": meta.get("priority_base"),
+            "composable": meta.get("composable"),
+            "solver": solver_fn_map.get(solver_name),
+        })
+
+    return items

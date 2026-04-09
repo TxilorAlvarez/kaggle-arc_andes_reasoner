@@ -372,3 +372,210 @@ def solve_unique_color_object_recolor_2(grid: Grid) -> Grid:
         output_mode="cropped_bbox",
         recolor=2,
     )
+
+# ============================================================
+# PROGRAM SYNTHESIS
+# ============================================================
+
+def solve_program_synthesis(task):
+    """
+    Sintetiza un programa combinando transformaciones básicas.
+    Prueba transformaciones individuales y composiciones de profundidad 2.
+    """
+    import numpy as np
+
+    train = task.get("train", [])
+    test = task.get("test", [])
+    if not train or not test:
+        return {}
+
+    def _to_np(grid):
+        if grid is None:
+            return None
+        try:
+            return np.array(grid, dtype=int)
+        except Exception:
+            return None
+
+    def _from_np(arr):
+        if arr is None:
+            return None
+        try:
+            return arr.tolist()
+        except Exception:
+            return None
+
+    def _match(a, b):
+        if a is None or b is None:
+            return False
+        try:
+            return np.array_equal(a, b)
+        except Exception:
+            return False
+
+    # ── Transformaciones primitivas ──────────────────────
+    def t_rot90(g):
+        return np.rot90(g, 1)
+
+    def t_rot180(g):
+        return np.rot90(g, 2)
+
+    def t_rot270(g):
+        return np.rot90(g, 3)
+
+    def t_fliph(g):
+        return np.fliplr(g)
+
+    def t_flipv(g):
+        return np.flipud(g)
+
+    def t_transpose(g):
+        return g.T
+
+    def t_crop_nonzero(g):
+        rows = np.any(g != 0, axis=1)
+        cols = np.any(g != 0, axis=0)
+        if not rows.any() or not cols.any():
+            return g
+        rmin, rmax = np.where(rows)[0][[0, -1]]
+        cmin, cmax = np.where(cols)[0][[0, -1]]
+        return g[rmin:rmax + 1, cmin:cmax + 1]
+
+    def t_remove_bg(g):
+        vals, counts = np.unique(g, return_counts=True)
+        bg = vals[np.argmax(counts)]
+        mask = g != bg
+        if not mask.any():
+            return g
+        rows = np.any(mask, axis=1)
+        cols = np.any(mask, axis=0)
+        if not rows.any() or not cols.any():
+            return g
+        rmin, rmax = np.where(rows)[0][[0, -1]]
+        cmin, cmax = np.where(cols)[0][[0, -1]]
+        return g[rmin:rmax + 1, cmin:cmax + 1]
+
+    def t_remove_empty_rows(g):
+        mask = np.any(g != 0, axis=1)
+        if not mask.any():
+            return g
+        return g[mask]
+
+    def t_remove_empty_cols(g):
+        mask = np.any(g != 0, axis=0)
+        if not mask.any():
+            return g
+        return g[:, mask]
+
+    def t_remove_empty_both(g):
+        return t_remove_empty_cols(t_remove_empty_rows(g))
+
+    def t_extract_interior(g):
+        if g.shape[0] < 3 or g.shape[1] < 3:
+            return g
+        return g[1:-1, 1:-1]
+
+    def t_replace_bg_with_zero(g):
+        vals, counts = np.unique(g, return_counts=True)
+        bg = vals[np.argmax(counts)]
+        if bg == 0:
+            return g
+        result = g.copy()
+        result[result == bg] = 0
+        return result
+
+    transforms = [
+        ("rot90", t_rot90),
+        ("rot180", t_rot180),
+        ("rot270", t_rot270),
+        ("fliph", t_fliph),
+        ("flipv", t_flipv),
+        ("transpose", t_transpose),
+        ("crop_nz", t_crop_nonzero),
+        ("rm_bg", t_remove_bg),
+        ("rm_empty_rows", t_remove_empty_rows),
+        ("rm_empty_cols", t_remove_empty_cols),
+        ("rm_empty_both", t_remove_empty_both),
+        ("interior", t_extract_interior),
+        ("bg_to_zero", t_replace_bg_with_zero),
+    ]
+
+    # ── Validar programa contra todos los train ──────────
+    def _try_program(fns):
+        for pair in train:
+            inp = _to_np(pair.get("input"))
+            out = _to_np(pair.get("output"))
+            if inp is None or out is None:
+                return False
+            try:
+                result = inp.copy()
+                for fn in fns:
+                    result = fn(result)
+                if not _match(result, out):
+                    return False
+            except Exception:
+                return False
+        return True
+
+    def _apply_program(fns):
+        train_preds = []
+        test_preds = []
+
+        for pair in train:
+            inp = _to_np(pair.get("input"))
+            if inp is None:
+                return None, None
+            try:
+                result = inp.copy()
+                for fn in fns:
+                    result = fn(result)
+                train_preds.append(_from_np(result))
+            except Exception:
+                return None, None
+
+        for pair in test:
+            inp = _to_np(pair.get("input"))
+            if inp is None:
+                return None, None
+            try:
+                result = inp.copy()
+                for fn in fns:
+                    result = fn(result)
+                test_preds.append(_from_np(result))
+            except Exception:
+                return None, None
+
+        return train_preds, test_preds
+
+    # ── Depth 1: transformaciones individuales ───────────
+    for name, fn in transforms:
+        try:
+            if _try_program([fn]):
+                train_preds, test_preds = _apply_program([fn])
+                if train_preds and test_preds and len(test_preds) == len(test):
+                    return {
+                        "train_predictions": train_preds,
+                        "test_predictions": test_preds,
+                        "program": [name],
+                    }
+        except Exception:
+            continue
+
+    # ── Depth 2: composiciones de 2 transforms ───────────
+    for name1, fn1 in transforms:
+        for name2, fn2 in transforms:
+            if name1 == name2:
+                continue
+            try:
+                if _try_program([fn2, fn1]):
+                    train_preds, test_preds = _apply_program([fn2, fn1])
+                    if train_preds and test_preds and len(test_preds) == len(test):
+                        return {
+                            "train_predictions": train_preds,
+                            "test_predictions": test_preds,
+                            "program": [name2, name1],
+                        }
+            except Exception:
+                continue
+
+    return {}

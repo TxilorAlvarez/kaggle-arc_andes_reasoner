@@ -1,6 +1,6 @@
 # src/task_profile.py
 """
-Fase 12: Learning-Guided Advanced Task Profiler.
+Fase 12+: Learning-Guided Advanced Task Profiler.
 
 Objetivo:
 extraer señales estructurales, cromáticas, espaciales, repetitivas,
@@ -12,6 +12,13 @@ Extensiones Fase 12:
 - projection
 - object correspondence
 - DSL-lite candidacy
+
+Fixes Fase 13:
+- scale_factor at profile level (was referenced but never generated)
+- color mapping type detection (identity, permutation, swap, recolor)
+- grid_area, color_count, palette_in/out at profile level (needed by TaskSignature)
+- object_size_variance aggregation
+- palette_reduced / palette_expanded flags
 """
 
 from typing import Dict, Any, List, Optional, Tuple
@@ -27,6 +34,10 @@ except Exception:
 
 GridLike = List[List[int]]
 
+
+# =========================================================
+# UTILIDADES BASE
+# =========================================================
 
 def _colors(grid: GridLike) -> set:
     return set(grid[r][c] for r in range(len(grid)) for c in range(len(grid[0])))
@@ -185,9 +196,6 @@ def _col_repetition_score(grid: GridLike) -> float:
 
 
 def _has_basic_frame(grid: GridLike) -> bool:
-    """
-    Heurística simple: existe color dominante no-cero en el borde externo.
-    """
     h, w = len(grid), len(grid[0])
     if h < 3 or w < 3:
         return False
@@ -266,9 +274,6 @@ def _safe_ratio(a: int, b: int) -> float:
 
 
 def _possible_projection_signal(grid: GridLike) -> bool:
-    """
-    Heurística: pocas celdas activas pero filas/columnas muy marcadas.
-    """
     h, w = len(grid), len(grid[0])
     nonzero = _count_nonzero(grid)
     if nonzero == 0:
@@ -285,9 +290,6 @@ def _possible_projection_signal(grid: GridLike) -> bool:
 
 
 def _possible_mask_signal(inp: GridLike, out: GridLike) -> bool:
-    """
-    Heurística para tasks basadas en máscaras / crop estructural.
-    """
     bbox_in = _bbox_nonzero(inp)
     bbox_out = _bbox_nonzero(out)
     if bbox_in is None or bbox_out is None:
@@ -297,7 +299,6 @@ def _possible_mask_signal(inp: GridLike, out: GridLike) -> bool:
     out_shape = (len(out), len(out[0]))
     bbox_in_shape = _bbox_shape(bbox_in)
 
-    # output parece crop directo o extraction basada en región activa
     if shape_out == out_shape:
         return True
 
@@ -308,12 +309,6 @@ def _possible_mask_signal(inp: GridLike, out: GridLike) -> bool:
 
 
 def _possible_dsl_candidate(pair_info: Dict[str, Any]) -> bool:
-    """
-    Heurística para activar DSL-lite:
-    - output smaller / extraction
-    - cambio de objetos o bbox
-    - transformaciones estructurales no triviales
-    """
     if pair_info["output_smaller"] and pair_info["inp_components"] >= 1:
         return True
     if pair_info["bbox_shape_preserved"] and not pair_info["same_palette"]:
@@ -323,9 +318,139 @@ def _possible_dsl_candidate(pair_info: Dict[str, Any]) -> bool:
     return False
 
 
+# =========================================================
+# NUEVAS FUNCIONES FASE 13 — COLOR MAPPING DETECTION
+# =========================================================
+
+def _detect_color_mapping(inp: GridLike, out: GridLike) -> Optional[Dict[int, int]]:
+    """
+    Detecta si hay un mapeo de color consistente pixel-a-pixel entre inp y out.
+    Retorna el mapping dict {color_in: color_out} si es consistente, None si no.
+    Requiere same_shape.
+    """
+    if len(inp) != len(out) or len(inp[0]) != len(out[0]):
+        return None
+
+    mapping: Dict[int, int] = {}
+    for r in range(len(inp)):
+        for c in range(len(inp[0])):
+            ci = inp[r][c]
+            co = out[r][c]
+            if ci in mapping:
+                if mapping[ci] != co:
+                    return None  # inconsistent mapping
+            else:
+                mapping[ci] = co
+    return mapping
+
+
+def _classify_color_mapping(mapping: Optional[Dict[int, int]]) -> str:
+    """
+    Clasifica el tipo de color mapping:
+    - "identity": no cambia nada
+    - "swap_2": intercambia exactamente 2 colores
+    - "permutation": bijección completa (todos los colores cambian)
+    - "recolor_partial": algunos colores cambian, no es bijección
+    - "collapse": múltiples colores mapean al mismo (no invertible)
+    - "none": no hay mapping consistente
+    """
+    if mapping is None:
+        return "none"
+
+    changes = {k: v for k, v in mapping.items() if k != v}
+
+    if len(changes) == 0:
+        return "identity"
+
+    # Check if it's a swap of exactly 2 colors
+    if len(changes) == 2:
+        keys = list(changes.keys())
+        if changes[keys[0]] == keys[1] and changes[keys[1]] == keys[0]:
+            return "swap_2"
+
+    # Check if bijective (permutation)
+    out_vals = list(mapping.values())
+    if len(out_vals) == len(set(out_vals)):
+        if len(changes) == len(mapping):
+            return "permutation"
+        else:
+            return "recolor_partial"
+
+    # Multiple inputs map to same output — collapse
+    return "collapse"
+
+
+def _detect_consistent_color_mapping_across_pairs(
+    pairs_raw: List[Dict[str, Any]],
+    train: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """
+    Checks if all training pairs have a consistent color mapping type,
+    and if the actual mapping is the same across pairs.
+    """
+    mappings = []
+    types = []
+
+    for pair in train:
+        inp = grid_to_list(pair["input"])
+        out = grid_to_list(pair["output"])
+        m = _detect_color_mapping(inp, out)
+        mappings.append(m)
+        types.append(_classify_color_mapping(m))
+
+    # All same type?
+    consistent_type = len(set(types)) == 1
+    mapping_type = types[0] if consistent_type else "mixed"
+
+    # All same actual mapping?
+    same_mapping = False
+    if all(m is not None for m in mappings):
+        same_mapping = all(m == mappings[0] for m in mappings)
+
+    # Count changed colors (average)
+    n_changed = []
+    for m in mappings:
+        if m is not None:
+            n_changed.append(sum(1 for k, v in m.items() if k != v))
+    avg_changed = sum(n_changed) / len(n_changed) if n_changed else 0
+
+    return {
+        "has_consistent_mapping": all(m is not None for m in mappings),
+        "mapping_type": mapping_type,
+        "consistent_type": consistent_type,
+        "same_mapping_across_pairs": same_mapping,
+        "avg_colors_changed": avg_changed,
+        "mappings": mappings,
+    }
+
+
+def _compute_object_size_variance(pairs: List[Dict[str, Any]]) -> float:
+    """Variance of component sizes across all input grids."""
+    all_sizes = []
+    for p in pairs:
+        all_sizes.extend(p.get("inp_component_sizes", []))
+    if len(all_sizes) < 2:
+        return 0.0
+    mean = sum(all_sizes) / len(all_sizes)
+    variance = sum((s - mean) ** 2 for s in all_sizes) / len(all_sizes)
+    return variance
+
+
+# =========================================================
+# MAIN PROFILER
+# =========================================================
+
 def profile_task(task: dict) -> Dict[str, Any]:
     train = task["train"]
     pairs = []
+
+    # Accumulators for profile-level aggregation
+    all_colors_in: set = set()
+    all_colors_out: set = set()
+    grid_areas_in: List[float] = []
+    grid_areas_out: List[float] = []
+    input_shapes: List[Tuple[int, int]] = []
+    output_shapes: List[Tuple[int, int]] = []
 
     for pair in train:
         inp = grid_to_list(pair["input"])
@@ -337,6 +462,14 @@ def profile_task(task: dict) -> Dict[str, Any]:
         colors_in = _colors(inp)
         colors_out = _colors(out)
 
+        # Accumulate for profile-level
+        all_colors_in |= _nonzero_colors(inp)
+        all_colors_out |= _nonzero_colors(out)
+        grid_areas_in.append(float(h_in * w_in))
+        grid_areas_out.append(float(h_out * w_out))
+        input_shapes.append((h_in, w_in))
+        output_shapes.append((h_out, w_out))
+
         bbox_in = _bbox_nonzero(inp)
         bbox_out = _bbox_nonzero(out)
 
@@ -344,6 +477,8 @@ def profile_task(task: dict) -> Dict[str, Any]:
         comp_sizes_out = _component_sizes(out)
 
         pair_info = {
+            "input_shape": (h_in, w_in),
+            "output_shape": (h_out, w_out),
             "same_shape": (h_in == h_out and w_in == w_out),
             "output_smaller": (h_out < h_in or w_out < w_in),
             "output_larger": (h_out > h_in or w_out > w_in),
@@ -411,15 +546,16 @@ def profile_task(task: dict) -> Dict[str, Any]:
             "possible_color_change_only": _possible_color_change_only(inp, out),
             "bbox_shape_preserved": _bbox_shape(bbox_in) == _bbox_shape(bbox_out),
 
-            # Nuevas señales Fase 12
+            # Fase 12 signals
             "possible_projection_inp": _possible_projection_signal(inp),
             "possible_projection_out": _possible_projection_signal(out),
             "possible_mask_rule": _possible_mask_signal(inp, out),
-            "possible_dsl_candidate": False,  # se llena abajo
+            "possible_dsl_candidate": False,  # filled below
         }
 
         pair_info["possible_dsl_candidate"] = _possible_dsl_candidate(pair_info)
 
+        # Object correspondence
         if HAS_CORRESPONDENCE:
             try:
                 corr = analyze_object_correspondence(inp, out)
@@ -447,6 +583,53 @@ def profile_task(task: dict) -> Dict[str, Any]:
 
         pairs.append(pair_info)
 
+    # =========================================================
+    # FASE 13: SCALE FACTOR DETECTION
+    # =========================================================
+    h_ratios = [p["h_ratio"] for p in pairs if p["h_ratio"] > 0]
+    w_ratios = [p["w_ratio"] for p in pairs if p["w_ratio"] > 0]
+
+    consistent_scale = False
+    scale_factor = None
+    if h_ratios and w_ratios:
+        h_set = set(round(r, 4) for r in h_ratios)
+        w_set = set(round(r, 4) for r in w_ratios)
+        if len(h_set) == 1 and len(w_set) == 1:
+            h_val = h_ratios[0]
+            w_val = w_ratios[0]
+            if abs(h_val - w_val) < 0.01:  # square scaling
+                consistent_scale = True
+                scale_factor = round(h_val, 4)
+                # Try to detect integer scale
+                if abs(h_val - round(h_val)) < 0.01:
+                    scale_factor = int(round(h_val))
+
+    # =========================================================
+    # FASE 13: COLOR MAPPING ANALYSIS
+    # =========================================================
+    color_mapping_info = _detect_consistent_color_mapping_across_pairs(pairs, train)
+
+    # =========================================================
+    # FASE 13: AGGREGATE STATISTICS
+    # =========================================================
+    object_size_variance = _compute_object_size_variance(pairs)
+
+    n_colors_in_per_pair = [p["n_colors_in"] for p in pairs]
+    n_colors_out_per_pair = [p["n_colors_out"] for p in pairs]
+
+    # Palette relations
+    palette_reduced = all(
+        p["n_colors_out"] < p["n_colors_in"] for p in pairs
+        if p["n_colors_in"] > 0
+    )
+    palette_expanded = all(
+        p["n_colors_out"] > p["n_colors_in"] for p in pairs
+        if p["n_colors_in"] > 0
+    )
+
+    # =========================================================
+    # BUILD PROFILE
+    # =========================================================
     profile = {
         "n_train": len(train),
         "all_same_shape": all(p["same_shape"] for p in pairs),
@@ -492,61 +675,125 @@ def profile_task(task: dict) -> Dict[str, Any]:
         "dominant_color_change": any(p["dominant_color_changed"] for p in pairs),
 
         "likely_color_only": all(p["possible_color_change_only"] for p in pairs),
+
+        # =========================================================
+        # FASE 13: NEW PROFILE-LEVEL FIELDS
+        # =========================================================
+
+        # Scale factor (fixes BUG: router referenced this but it never existed)
+        "consistent_scale": consistent_scale,
+        "scale_factor": scale_factor,
+
+        # Color mapping analysis (enables targeted color solvers)
+        "color_mapping_type": color_mapping_info["mapping_type"],
+        "has_consistent_color_mapping": color_mapping_info["has_consistent_mapping"],
+        "same_color_mapping_across_pairs": color_mapping_info["same_mapping_across_pairs"],
+        "consistent_mapping_type": color_mapping_info["consistent_type"],
+        "avg_colors_changed": color_mapping_info["avg_colors_changed"],
+        "color_mappings": color_mapping_info["mappings"],
+
+        # Aggregated stats (fixes BUG: TaskSignature referenced these but never existed)
+        "color_palette_in": sorted(all_colors_in),
+        "color_palette_out": sorted(all_colors_out),
+        "color_count_in": len(all_colors_in),
+        "color_count_out": len(all_colors_out),
+        "palette_reduced": palette_reduced,
+        "palette_expanded": palette_expanded,
+        "grid_area_in_mean": sum(grid_areas_in) / len(grid_areas_in) if grid_areas_in else 0.0,
+        "grid_area_out_mean": sum(grid_areas_out) / len(grid_areas_out) if grid_areas_out else 0.0,
+        "object_size_variance": object_size_variance,
+        "input_shapes": input_shapes,
+        "output_shapes": output_shapes,
+
+        # Original pair data
         "pairs": pairs,
         "families": [],
         "subfamilies": [],
     }
 
+        # =========================================================
+    # FAMILY CLASSIFICATION — Fase 13: STRICTER thresholds
+    # Before: 80% of tasks got "object_relation", 77.8% got "outlier"
+    # After: Families only assigned when signal is STRONG
+    # =========================================================
     families = []
     subfamilies = []
 
-    # =========================================================
-    # FAMILIAS BASE
-    # =========================================================
+    # shape_preserving: ALL pairs must have same shape AND same palette
     if profile["all_same_shape"] and profile["all_same_palette"]:
         families.append("shape_preserving")
 
+    # color_contextual: ALL pairs same shape but palette differs
     if profile["all_same_shape"] and not profile["all_same_palette"]:
         families.append("color_contextual")
 
+    # extraction: ALL outputs smaller (not just "some")
     if profile["all_output_smaller"]:
         families.append("extraction")
 
+    # expansion: ALL outputs larger
     if profile["all_output_larger"]:
         families.append("expansion")
 
-    if profile["any_frame_in_input"] or profile["any_frame_in_output"]:
+    # frame: MAJORITY of pairs have frame signal (not just "any")
+    frame_count = sum(1 for p in pairs if p["inp_has_frame"] or p["out_has_frame"])
+    if frame_count >= len(pairs) * 0.6:  # was: any()
         families.append("frame")
 
-    if profile["component_change"]:
+    # object_relation: ALL pairs have different component count (not just "any")
+    if all(p["inp_components"] != p["out_components"] for p in pairs):
         families.append("object_relation")
 
-    if profile["any_empty_rows_cols_in_input"] or profile["any_empty_rows_cols_in_output"]:
+    # compression: MAJORITY of pairs have empty rows/cols
+    compress_count = sum(
+        1 for p in pairs
+        if p["inp_has_empty_rows_cols"] or p["out_has_empty_rows_cols"]
+    )
+    if compress_count >= len(pairs) * 0.6:  # was: any()
         families.append("compression")
 
-    if profile["any_tiling_signal_in_input"] or profile["any_tiling_signal_in_output"]:
+    # pattern: MAJORITY of pairs have tiling signal
+    tiling_count = sum(
+        1 for p in pairs
+        if p["inp_possible_tiling"] or p["out_possible_tiling"]
+    )
+    if tiling_count >= len(pairs) * 0.5:  # was: any()
         families.append("pattern")
 
-    if profile["any_singleton_in_input"] or profile["any_rare_color_in_input"]:
+    # outlier: ALL inputs have singleton/rare (not just "any")
+    # This was triggering for 77.8% of tasks!
+    if all(
+        p["inp_has_singleton_component"] or p["inp_has_rare_nonzero_color"]
+        for p in pairs
+    ):
         families.append("outlier")
 
-    # =========================================================
-    # FAMILIAS NUEVAS FASE 12
-    # =========================================================
-    if profile["any_mask_signal"]:
+    # Fase 12 families — also stricter
+    mask_count = sum(1 for p in pairs if p["possible_mask_rule"])
+    if mask_count >= len(pairs) * 0.6:  # was: any()
         families.append("mask")
 
-    if profile["any_projection_signal_in_input"] or profile["any_projection_signal_in_output"]:
+    proj_count = sum(
+        1 for p in pairs
+        if p["possible_projection_inp"] or p["possible_projection_out"]
+    )
+    if proj_count >= len(pairs) * 0.5:  # was: any()
         families.append("projection")
 
     if profile["any_correspondence_signal"] or profile["any_translation_signal"] or profile["any_recolor_correspondence_signal"]:
         families.append("correspondence")
 
-    if profile["any_dsl_candidate"]:
+    dsl_count = sum(1 for p in pairs if p["possible_dsl_candidate"])
+    if dsl_count >= len(pairs) * 0.5:  # was: any()
         families.append("dsl")
 
+    # Fase 13: scale family
+    if consistent_scale and scale_factor is not None and scale_factor != 1:
+        families.append("scale")
+
+  
     # =========================================================
-    # SUBFAMILIAS
+    # SUBFAMILY CLASSIFICATION
     # =========================================================
     if profile["likely_color_only"] and not profile["all_same_palette"]:
         subfamilies.append("color_swap_global")
@@ -574,7 +821,6 @@ def profile_task(task: dict) -> Dict[str, Any]:
     if profile["component_change"] and profile["all_same_shape"]:
         subfamilies.append("object_rearrangement")
 
-    # Nuevas subfamilias
     if profile["any_mask_signal"] and profile["all_output_smaller"]:
         subfamilies.append("crop_or_compress")
 
@@ -589,6 +835,21 @@ def profile_task(task: dict) -> Dict[str, Any]:
 
     if profile["any_dsl_candidate"]:
         subfamilies.append("dsl_candidate")
+
+    # Fase 13: color mapping subfamilies
+    cmt = profile["color_mapping_type"]
+    if cmt == "swap_2":
+        subfamilies.append("color_swap_2")
+    elif cmt == "permutation":
+        subfamilies.append("color_permutation")
+    elif cmt == "recolor_partial":
+        subfamilies.append("color_recolor_partial")
+    elif cmt == "collapse":
+        subfamilies.append("color_collapse")
+
+    if consistent_scale:
+        if isinstance(scale_factor, int) and scale_factor >= 2:
+            subfamilies.append(f"scale_{scale_factor}x")
 
     profile["families"] = sorted(set(families))
     profile["subfamilies"] = sorted(set(subfamilies))

@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """
-ANDES REASONER - Unified Runner (Meta-Aware Tiered Version)
-Diagnóstico reforzado para encontrar errores estructurales reales.
-✅ CORREGIDO PARA DSL AGRESIVO v2.0
+ANDES REASONER - Unified Runner v6 ENHANCED
+Routing + Scheduling + Composiciones + Full trace diagnostics.
+
+Fase 13 changes:
+- Traces include routed_families, profiler_families, color_mapping_type, scale_factor
+- family_counter uses profiler_families (list) not just top_family (string)
+- Auto-detects Kaggle environment
+- Summary shows color_mapping and scale distribution
 """
 
 import os
@@ -10,10 +15,10 @@ import sys
 import json
 import time
 import traceback
+from collections import Counter
 
 sys.path.insert(0, "src")
 
-# Importaciones principales
 from src.io import load_challenges
 from src.ensemble import solve_task
 from src.scorers import score_submission
@@ -32,15 +37,13 @@ from src.task_trace import (
     detect_trivial_fallbacks,
     summarize_trace_file,
 )
-from src.task_profile import profile_task
 
 
 # ============================================================
-# VERIFICACIÓN DEL DSL
+# DSL VERIFICATION
 # ============================================================
 
 def _verify_dsl():
-    """Verifica que el DSL esté disponible y correcto"""
     try:
         from src.dsl.search import (
             solve_with_dsl_multi,
@@ -56,178 +59,61 @@ def _verify_dsl():
 
 
 # ============================================================
-# NORMALIZACIÓN DE TASKS / GRIDS
+# GRID NORMALIZATION
 # ============================================================
 
-def _ensure_grid_raw(grid: any) -> list:
-    """Convierte cualquier grid a list[list[int]]"""
+def _ensure_grid_raw(grid):
     if grid is None:
         return [[0]]
-
     if hasattr(grid, "grid"):
         grid = grid.grid
-
     if hasattr(grid, "tolist"):
         grid = grid.tolist()
-
     if isinstance(grid, (list, tuple)):
         try:
             return [[int(cell) for cell in row] for row in grid]
         except Exception:
             return [[0]]
-
     return [[0]]
 
 
-def _make_task_safe(task: dict) -> dict:
-    """
-    Convierte cualquier task a un diccionario plano seguro.
-    Más robusto contra estructuras raras.
-    """
-    safe = {
-        "train": [],
-        "test": [],
-    }
-
+def _make_task_safe(task):
+    safe = {"train": [], "test": []}
     if not isinstance(task, dict):
         return safe
 
+    for k in ["train", "test"]:
+        v = task.get(k, [])
+        if not isinstance(v, list):
+            continue
+        for example in v:
+            if isinstance(example, dict) and "input" in example:
+                inp = _ensure_grid_raw(example.get("input"))
+                ex = {"input": inp}
+                if "output" in example and example.get("output") is not None:
+                    ex["output"] = _ensure_grid_raw(example.get("output"))
+                safe[k].append(ex)
+
+    # Preserve other fields
     for k, v in task.items():
         if k not in ["train", "test"]:
             safe[k] = v
-            continue
-
-        safe[k] = []
-
-        if not isinstance(v, list):
-            continue
-
-        for example in v:
-            if isinstance(example, dict):
-                if "input" not in example:
-                    continue
-
-                inp = _ensure_grid_raw(example.get("input"))
-                ex = {"input": inp}
-
-                if "output" in example and example.get("output") is not None:
-                    ex["output"] = _ensure_grid_raw(example.get("output"))
-
-                safe[k].append(ex)
-
-            else:
-                # Caso raro: lista directa usada como input
-                inp = _ensure_grid_raw(example)
-                safe[k].append({"input": inp})
 
     return safe
 
 
-def _grid_shape(grid):
-    try:
-        h = len(grid)
-        w = len(grid[0]) if h > 0 else 0
-        return (h, w)
-    except Exception:
-        return None
+# ============================================================
+# SOLVE WRAPPER — Single pass, routing-aware
+# ============================================================
 
-
-def _task_debug_summary(task: dict) -> dict:
+def solve_single_pass(task, config, solvers, dynamic_solvers, solver_stats):
     """
-    Resumen corto para diagnosticar estructura de tareas rotas.
-    """
-    summary = {
-        "train_len": 0,
-        "test_len": 0,
-        "train_input_shapes": [],
-        "train_output_shapes": [],
-        "test_input_shapes": [],
-    }
-
-    try:
-        train = task.get("train", [])
-        test = task.get("test", [])
-
-        summary["train_len"] = len(train) if isinstance(train, list) else -1
-        summary["test_len"] = len(test) if isinstance(test, list) else -1
-
-        if isinstance(train, list):
-            for ex in train[:3]:
-                if isinstance(ex, dict):
-                    summary["train_input_shapes"].append(_grid_shape(ex.get("input")))
-                    summary["train_output_shapes"].append(_grid_shape(ex.get("output")))
-
-        if isinstance(test, list):
-            for ex in test[:3]:
-                if isinstance(ex, dict):
-                    summary["test_input_shapes"].append(_grid_shape(ex.get("input")))
-
-    except Exception as e:
-        summary["summary_error"] = repr(e)
-
-    return summary
-
-
-# ============================================================
-# HEURISTIC: detect strong solutions
-# ============================================================
-
-def _looks_strong_solution(task, preds):
-    if not preds:
-        return False
-
-    test_count = len(task.get("test", []))
-    if len(preds) != test_count:
-        return False
-
-    for pred in preds:
-        if not isinstance(pred, dict):
-            return False
-
-        a1 = pred.get("attempt_1")
-        a2 = pred.get("attempt_2")
-
-        if a1 == [[0]] and a2 == [[0]]:
-            return False
-
-    return True
-
-
-# ============================================================
-# PERFILADO: fuerza búsqueda profunda si hay señal estructural
-# ============================================================
-
-def _should_force_deep_search(task):
-    """Detecta si la tarea necesita búsqueda agresiva basándose en el perfil."""
-    try:
-        prof = profile_task(task)
-        signals = [
-            prof.get("input_has_objects"),
-            prof.get("output_has_objects"),
-            prof.get("any_correspondence_signal"),
-            prof.get("any_translation_signal"),
-            prof.get("component_count_change"),
-            prof.get("size_change"),
-        ]
-        return any(signals)
-    except Exception:
-        return True
-
-
-# ============================================================
-# TIERED SOLVE STRATEGY
-# ============================================================
-
-def solve_with_tiers(task, config, solvers, dynamic_solvers, solver_stats):
-    """
-    Estrategia por tiers que aprovecha el ensemble.
-    El ensemble ya intenta DSL agresivo primero internamente.
+    Single pass using the connected ensemble.
+    Ensemble internally does: profile → route → schedule → solve.
     """
     safe_task = _make_task_safe(task)
-    force_deep = _should_force_deep_search(safe_task)
 
-    # TIER 1
-    preds_1, meta_1 = solve_task(
+    preds, meta = solve_task(
         task=safe_task,
         solvers=solvers,
         dynamic_solvers=dynamic_solvers,
@@ -239,86 +125,38 @@ def solve_with_tiers(task, config, solvers, dynamic_solvers, solver_stats):
         return_meta=True,
     )
 
-    if _looks_strong_solution(safe_task, preds_1) and not force_deep:
-        return preds_1, "tier_1", meta_1
-
-    # TIER 2
-    if force_deep or len(solvers) > config.max_static:
-        preds_2, meta_2 = solve_task(
-            task=safe_task,
-            solvers=solvers,
-            dynamic_solvers=dynamic_solvers,
-            solver_stats=solver_stats,
-            use_routing=True,
-            max_static=min(len(solvers), 40),
-            max_dynamic=min(len(dynamic_solvers), 24),
-            max_compositions=400,
-            return_meta=True,
-        )
-
-        if _looks_strong_solution(safe_task, preds_2):
-            return preds_2, "tier_2", meta_2
-
-        return preds_2, "tier_2_deep", meta_2
-
-    return preds_1, "tier_1_fallback", meta_1
+    return preds, meta
 
 
 # ============================================================
-# UTILS Y DEBUG
+# BUNDLE DEBUG
 # ============================================================
-
-def print_progress(i, total, t0):
-    elapsed = time.time() - t0
-    avg = elapsed / max(1, i)
-    eta = avg * (total - i)
-    print(f"  {i}/{total} | {avg*1000:.1f}ms/task | ETA: {eta:.1f}s")
-
-
-def save_json(path, data):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f)
-    return path
-
 
 def _print_bundle_debug(bundle):
     print("\n🧩 Solver inventory")
     print("-" * 92)
 
     dsl_ok, dsl_msg = _verify_dsl()
-    if dsl_ok:
-        print(f"✅ {dsl_msg}")
-    else:
-        print(f"⚠️  {dsl_msg}")
+    print(f"{'✅' if dsl_ok else '⚠️'} {dsl_msg}")
 
     static_names = [getattr(fn, "__name__", str(fn)) for fn in bundle.get("static", [])]
     dynamic_names = [getattr(fn, "__name__", str(fn)) for fn in bundle.get("dynamic", [])]
 
-    from collections import Counter
-    static_counts = Counter(static_names)
+    print(f"📌 Total static unique: {len(set(static_names))}")
+    print(f"📌 Total dynamic unique: {len(set(dynamic_names))}")
+    print(f"📌 Total solvers: {len(set(static_names)) + len(set(dynamic_names))}")
 
-    print(f"✅ Base static solvers: {len(static_counts)}")
+    for line in bundle.get("report_lines", []):
+        print(f"  {line}")
 
-    categories = {
-        "geometric": ["rot", "flip", "mirror", "transpose", "scale"],
-        "color": ["color", "recolor", "swap", "fill"],
-        "object": ["object", "largest", "smallest", "extract"],
-        "pattern": ["tile", "pattern", "repeat"],
-        "dsl": ["dsl", "program"],
-    }
 
-    for cat, keywords in categories.items():
-        count = sum(1 for name in static_counts if any(k in name.lower() for k in keywords))
-        if count > 0:
-            print(f"✅ {cat.capitalize()}: ~{count} solvers")
+# ============================================================
+# ENVIRONMENT DETECTION
+# ============================================================
 
-    print(f"📌 Total static: {len(static_names)}")
-    print(f"📌 Total dynamic: {len(dynamic_names)}")
-
-    if dynamic_names:
-        print(f"\nDynamic samples:")
-        for name in dynamic_names[:5]:
-            print(f"  - {name}")
+def _is_kaggle():
+    """Detect if running on Kaggle."""
+    return os.path.exists("/kaggle/input") or "KAGGLE_KERNEL_RUN_TYPE" in os.environ
 
 
 # ============================================================
@@ -332,11 +170,7 @@ def run_benchmark(config):
         reset_trace_file(config.trace_path)
 
     dsl_ok, dsl_msg = _verify_dsl()
-    if not dsl_ok:
-        print(f"\n❌ {dsl_msg}")
-        print("   Continuando con solvers tradicionales...")
-    else:
-        print(f"\n✅ {dsl_msg}")
+    print(f"\n{'✅' if dsl_ok else '❌'} {dsl_msg}")
 
     bundle = build_solver_bundle(config)
     my_solvers = bundle["static"]
@@ -347,24 +181,30 @@ def run_benchmark(config):
     n_static = len(my_solvers)
     n_dynamic = len(my_dynamic_solvers)
 
-    print("\n🚀 ANDES REASONER - Meta-Aware Tiered Runner")
+    print("\n🚀 ANDES REASONER - Connected Runner v6")
     print("=" * 92)
     print(f"Mode: {config.mode}")
     print(f"Static solvers: {n_static}")
     print(f"Dynamic solvers: {n_dynamic}")
-    print(f"Theoretical depth-2: {n_static * (n_static - 1) // 2}")
     print(
         f"Scheduler caps: static={config.max_static}, "
         f"dynamic={config.max_dynamic}, compositions={config.max_compositions}"
     )
+    print(f"Routing enabled: {config.use_routing}")
 
     dataset = load_challenges(config.dataset_path)
     total = len(dataset)
     print(f"\nLoaded {total} tasks")
 
     solver_stats = load_solver_stats() if config.enable_solver_stats else {}
-    regression_guard = load_regression_guard() if config.enable_regression_guard else {}
-    tracked_regressions = len(regression_guard.get("resolved_tasks", {})) if isinstance(regression_guard, dict) else 0
+    regression_guard = (
+        load_regression_guard() if config.enable_regression_guard else {}
+    )
+    tracked_regressions = (
+        len(regression_guard.get("resolved_tasks", {}))
+        if isinstance(regression_guard, dict)
+        else 0
+    )
     print(f"Regression guard tracked tasks: {tracked_regressions}")
     print("Processing...")
 
@@ -373,83 +213,106 @@ def run_benchmark(config):
     success_count = 0
     error_count = 0
 
+    # ── Routing statistics ───────────────────────────────
+    type_counter = Counter()
+    family_counter = Counter()         # counts each family from profiler_families list
+    color_mapping_counter = Counter()  # Fase 13: track color mapping types
+    routing_used_count = 0
+
     for idx, (task_id, task) in enumerate(dataset.items(), start=1):
         task_start = time.time()
-        safe_task = None
-        task_prof = None
 
         try:
-            safe_task = _make_task_safe(task)
-            task_prof = profile_task(safe_task)
-        except Exception as e:
-            print(f"⚠️ Error creando safe_task/profile en {task_id}: {e}")
-            traceback.print_exc()
-
-        try:
-            task_for_run = safe_task if safe_task is not None else _make_task_safe(task)
-
-            preds, tier_used, meta = solve_with_tiers(
-                task_for_run,
-                config,
-                my_solvers,
-                my_dynamic_solvers,
-                solver_stats,
+            preds, meta = solve_single_pass(
+                task, config, my_solvers, my_dynamic_solvers, solver_stats,
             )
 
             submission[task_id] = preds
             success_count += 1
 
+            # Accumulate statistics
+            best_type = meta.get("best_type", "unknown")
+            type_counter[best_type] += 1
+
+            # Fase 13 FIX: count ALL profiler families (list), not just top_family
+            profiler_families = meta.get("profiler_families", [])
+            if profiler_families:
+                for fam in profiler_families:
+                    family_counter[fam] += 1
+            else:
+                top_family = meta.get("top_family")
+                if top_family:
+                    family_counter[top_family] += 1
+
+            # Fase 13: track color mapping distribution
+            cmt = meta.get("color_mapping_type", "unknown")
+            if cmt and cmt != "unknown":
+                color_mapping_counter[cmt] += 1
+
+            if meta.get("routing_used"):
+                routing_used_count += 1
+
+            # ── Trace logging ────────────────────────────
             if config.enable_trace_logging:
-                elapsed_ms = (time.time() - task_start) * 1000.0
-                a1_shapes, a2_shapes = extract_prediction_shapes(preds)
-                fallback_flags = detect_trivial_fallbacks(task_for_run, preds)
-
-                families = task_prof.get("families", []) if isinstance(task_prof, dict) else []
-                subfamilies = task_prof.get("subfamilies", []) if isinstance(task_prof, dict) else []
-
-                selected_family = families[0] if families else None
-                selected_subfamily = subfamilies[0] if subfamilies else None
-
-                trace = make_task_trace(
-                    task_id=task_id,
-                    mode=config.mode,
-                    elapsed_ms=elapsed_ms,
-                    tier_used=tier_used,
-                    success=True,
-                    n_test_outputs=len(task_for_run.get("test", [])),
-                    attempt_1_shapes=a1_shapes,
-                    attempt_2_shapes=a2_shapes,
-                    used_fallback_attempt_1=fallback_flags["used_fallback_attempt_1"],
-                    used_fallback_attempt_2=fallback_flags["used_fallback_attempt_2"],
-                    selected_family=selected_family,
-                    selected_subfamily=selected_subfamily,
-                    notes={
-                        "best_solver_name": meta.get("best_solver_name") if isinstance(meta, dict) else None,
-                        "best_type": meta.get("best_type") if isinstance(meta, dict) else None,
-                        "dsl_active": dsl_ok,
-                    },
-                )
-                append_task_trace(trace, config.trace_path)
+                try:
+                    elapsed_ms = (time.time() - task_start) * 1000.0
+                    a1_shapes, a2_shapes = extract_prediction_shapes(preds)
+                    fallback_flags = detect_trivial_fallbacks(
+                        _make_task_safe(task), preds
+                      )
+                    trace = make_task_trace(
+                        task_id=task_id,
+                        mode=config.mode,
+                        elapsed_ms=elapsed_ms,
+                        tier_used=best_type,
+                        success=True,
+                        n_test_outputs=len(
+                            _make_task_safe(task).get("test", [])
+                        ),
+                        attempt_1_shapes=a1_shapes,
+                        attempt_2_shapes=a2_shapes,
+                        used_fallback_attempt_1=fallback_flags.get(
+                            "used_fallback_attempt_1"
+                        ),
+                        used_fallback_attempt_2=fallback_flags.get(
+                            "used_fallback_attempt_2"
+                        ),
+                        selected_family=meta.get("top_family"),
+                        selected_subfamily=None,
+                        notes={
+                            "best_solver_name": meta.get("best_solver_name"),
+                            "best_type": best_type,
+                            "dsl_active": dsl_ok,
+                            "routing_used": meta.get("routing_used"),
+                            "routed_families": meta.get("routed_families", []),
+                            "profiler_families": meta.get("profiler_families", []),
+                            "profiler_subfamilies": meta.get("profiler_subfamilies", []),
+                            "color_mapping_type": meta.get("color_mapping_type", "unknown"),
+                            "scale_factor": meta.get("scale_factor"),
+                            "executed_solvers": meta.get("executed_solvers", []),
+                        },
+                    )
+                    append_task_trace(trace, config.trace_path)
+                except Exception as trace_err:
+                    pass  # never let trace kill the run
 
         except Exception as e:
             error_count += 1
+            type_counter["error"] += 1
 
-            debug_summary = _task_debug_summary(safe_task if safe_task is not None else task)
             tb_str = traceback.format_exc()
-
             print(f"\n❌ Error en tarea {task_id}: {type(e).__name__}: {e}")
-            print(f"   Debug summary: {json.dumps(debug_summary, ensure_ascii=False)}")
-            print("   Traceback completo:")
-            print(tb_str)
+            print(tb_str[:500])
 
-            n_test = 0
+            n_test = 1
             try:
-                src_task = safe_task if safe_task is not None else task
-                n_test = len(src_task.get("test", []))
+                n_test = len(task.get("test", []))
             except Exception:
-                n_test = 1
+                pass
 
-            submission[task_id] = [{"attempt_1": [[0]], "attempt_2": [[0]]}] * max(1, n_test)
+            submission[task_id] = [
+                {"attempt_1": [[0]], "attempt_2": [[0]]}
+            ] * max(1, n_test)
 
             if config.enable_trace_logging:
                 trace = make_task_trace(
@@ -459,15 +322,16 @@ def run_benchmark(config):
                     tier_used="error",
                     success=False,
                     error=repr(e),
-                    notes={
-                        "traceback": tb_str,
-                        "debug_summary": debug_summary,
-                    },
                 )
                 append_task_trace(trace, config.trace_path)
 
         if idx % 200 == 0 or idx == total:
-            print_progress(idx, total, t0)
+            elapsed = time.time() - t0
+            avg = elapsed / max(1, idx)
+            eta = avg * (total - idx)
+            print(
+                f"  {idx}/{total} | {avg*1000:.1f}ms/task | ETA: {eta:.1f}s"
+            )
 
     total_time = time.time() - t0
 
@@ -482,25 +346,59 @@ def run_benchmark(config):
         print("\nLocal scoring:")
         score_submission(config.output_path, config.solutions_path)
 
-    print("\nSUMMARY")
-    print("-" * 92)
-    print(f"Runtime: {total_time:.1f}s")
+    # ── DETAILED SUMMARY ─────────────────────────────────
+    print("\n" + "=" * 92)
+    print("SUMMARY")
+    print("=" * 92)
+    print(f"Runtime: {total_time:.1f}s ({total_time/60:.1f}m)")
     print(f"Per task: {total_time/total:.3f}s")
     print(f"Success: {success_count}/{total}")
     print(f"Errors: {error_count}")
+    print(f"Routing used: {routing_used_count}/{total}")
+
+    print("\n📊 SOLVE TYPE DISTRIBUTION")
+    print("-" * 60)
+    for stype, count in type_counter.most_common():
+        pct = count / total * 100
+        bar = "█" * int(pct / 2)
+        print(f"  {stype:35s} {count:4d} ({pct:5.1f}%) {bar}")
+
+    fallback_count = sum(
+        c for t, c in type_counter.items() if "fallback" in t
+    )
+    non_fallback = total - fallback_count - type_counter.get("error", 0)
+    print(f"\n  → Total fallback: {fallback_count}/{total} ({fallback_count/total*100:.1f}%)")
+    print(f"  → Real solutions: {non_fallback}/{total} ({non_fallback/total*100:.1f}%)")
+
+    if family_counter:
+        print("\n📊 PROFILER FAMILY DISTRIBUTION (tasks classified)")
+        print("-" * 60)
+        for fam, count in family_counter.most_common(15):
+            pct = count / total * 100
+            print(f"  {fam:35s} {count:4d} ({pct:5.1f}%)")
+
+    if color_mapping_counter:
+        print("\n📊 COLOR MAPPING TYPES DETECTED")
+        print("-" * 60)
+        for cmt, count in color_mapping_counter.most_common():
+            print(f"  {cmt:35s} {count:4d}")
 
     if config.enable_trace_logging:
         trace_summary = summarize_trace_file(config.trace_path)
-        print("\nTRACE SUMMARY")
-        print("-" * 92)
-        print(f"Trace file: {config.trace_path}")
+        print(f"\nTrace file: {config.trace_path}")
         print(f"Records: {trace_summary.get('n_records', 0)}")
-        print(f"Success records: {trace_summary.get('n_success', 0)}")
-        print(f"Failed records: {trace_summary.get('n_fail', 0)}")
-        if "tier_counts" in trace_summary:
-            print(f"Tier counts: {trace_summary['tier_counts']}")
 
     print("\n✅ Done")
+
+
+# ============================================================
+# UTILS
+# ============================================================
+
+def save_json(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    return path
 
 
 # ============================================================
@@ -508,8 +406,10 @@ def run_benchmark(config):
 # ============================================================
 
 def resolve_config():
-    if len(sys.argv) <= 1:
-        return make_local_research_config()
+    """Auto-detect environment and return appropriate config."""
+    if _is_kaggle():
+        print("🏔️  Kaggle environment detected — using submission config")
+        return make_kaggle_submission_config()
     return make_local_research_config()
 
 
