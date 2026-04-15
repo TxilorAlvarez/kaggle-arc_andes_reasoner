@@ -1,0 +1,45 @@
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+
+    def transform_grid(grid):
+        grid = np.array(grid)
+        output = grid.copy()
+        current_number = 1
+        
+        # Traverse columns from right to left
+        for col in range(grid.shape[1] - 1, -1, -1):
+            for row in range(grid.shape[0]):
+                if grid[row, col] == 5:
+                    output[row, col] = current_number
+                    current_number += 1
+        
+        return output
+
+    # Validate the transformation on training examples
+    for ex in train:
+        inp = np.array(ex["input"])
+        expected = np.array(ex["output"])
+        result = transform_grid(inp)
+        if not np.array_equal(result, expected):
+            return None
+
+    # Apply the transformation to test examples
+    predictions = []
+    for ex in test:
+        inp = np.array(ex["input"])
+        result = transform_grid(inp)
+        predictions.append(result.tolist())
+
+    return predictions
+```
+
+### Explanation of the Fix:
+- **Column Traversal**: The traversal should be from right to left, as observed in the training examples. This ensures that the numbering starts from the rightmost column and proceeds leftwards.
+- **Sequential Numbering**: The numbering starts from `1` and increments for each `5` found in the grid, moving right to left and top to bottom.
+- **Validation**: The function checks if the transformation matches the expected output for all training examples before applying it to test cases. If any training example fails, the function returns `None`. 
+
+This corrected approach should now match the observed pattern in the training data and pass validation.

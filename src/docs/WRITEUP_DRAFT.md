@@ -1,7 +1,7 @@
 # ANDES REASONER
 ## Neuro-Symbolic Test-Time Program Synthesis for ARC-AGI-2
 
-**Author:** Txilor Alvarez (Jared)  
+**Author:** Tailor Alvarez tangarife (Jared)
 **Competition:** ARC Prize 2026 — ARC-AGI-2  
 **Repository:** ANDES REASONER  
 **Status:** Active research system under iterative phase development

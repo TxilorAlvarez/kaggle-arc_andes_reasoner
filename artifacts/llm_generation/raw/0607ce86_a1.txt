@@ -1,0 +1,66 @@
+To solve this task, we need to identify the transformation rule that converts each input grid into its corresponding output grid. Let's analyze the provided training example to deduce the pattern:
+
+### Analysis of Training Example
+
+1. **Input and Output Comparison**:
+   - The input grid is a 2D array with various numbers, including 0, 1, 2, 3, and 8.
+   - The output grid has the same dimensions as the input grid.
+   - The transformation involves setting certain rows to zero.
+
+2. **Pattern Identification**:
+   - The first row in the input is entirely zeros in the output.
+   - The last row in the input is entirely zeros in the output.
+   - Rows that are not entirely zeros in the input remain unchanged in the output except for the first and last rows.
+   - Rows that are entirely zeros in the input remain unchanged in the output.
+
+3. **Transformation Rule**:
+   - Set the first and last rows of the grid to zero.
+   - Keep all other rows unchanged.
+
+### Implementation
+
+With the above observations, we can implement the transformation rule. We'll iterate over each training example to ensure our rule matches the expected output. Then, we'll apply the same rule to the test examples.
+
+Here's the implementation:
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+
+    for ex in train:
+        inp = np.array(ex["input"])
+        expected = np.array(ex["output"])
+        
+        # Apply the transformation rule
+        result = inp.copy()
+        result[0, :] = 0  # Set the first row to zero
+        result[-1, :] = 0  # Set the last row to zero
+        
+        # Check if the result matches the expected output
+        if not np.array_equal(result, expected):
+            return None
+
+    predictions = []
+    for ex in test:
+        inp = np.array(ex["input"])
+        
+        # Apply the transformation rule
+        result = inp.copy()
+        result[0, :] = 0  # Set the first row to zero
+        result[-1, :] = 0  # Set the last row to zero
+        
+        predictions.append(result.tolist())
+
+    return predictions
+```
+
+### Explanation
+
+- **Training Validation**: We first ensure that our transformation rule correctly modifies the input grids to match the expected output grids for all training examples.
+- **Test Application**: We then apply the same transformation rule to the test examples and prepare the results for submission.
+- **Rule**: The rule is simple: zero out the first and last rows of the grid.
+
+This approach should work for the given task based on the observed patterns in the training data.

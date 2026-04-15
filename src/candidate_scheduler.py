@@ -304,28 +304,34 @@ def _force_include_dynamic(
 ) -> List[Tuple[float, SolverFn, str]]:
     """
     Garantiza que solvers estructuralmente críticos entren al conjunto dinámico
-    cuando la tarea lo amerita.
+    cuando la tarea lo amerita. 
+    MODIFICADO: El motor DSL se incluye incondicionalmente en TODAS las tareas.
     """
     hard_task = _is_structurally_hard(profile)
 
     selected = dynamic_ranked[:max_dynamic]
     selected_names = {name for _, _, name in selected}
 
-    must_have_families = set()
-    must_have_names = set()
+    # ========================================================
+    # BYPASS: Fuerza bruta inteligente para el cerebro del sistema
+    # Siempre exigimos que la familia DSL intente resolver la tarea
+    # ========================================================
+    must_have_families = {"dsl"}
+    must_have_names = {
+        "solve_dsl_task",
+        "solve_dsl_task_soft",
+        "solve_dsl_aggressive_profiled",
+        "solve_program_synthesis"
+    }
 
     if hard_task:
-        must_have_families.update({"dsl", "correspondence", "mask"})
+        must_have_families.update({"correspondence", "mask"})
         must_have_names.update({
-            "solve_dsl_task",
-            "solve_dsl_task_soft",
-            "solve_dsl_aggressive_profiled",
             "solve_object_translation_task",
             "solve_object_recolor_correspondence_task",
             "solve_object_mapping_by_color_task",
             "solve_object_translation_graph",
             "solve_mask_rule_task",
-            "solve_program_synthesis",
         })
 
     elif profile.get("any_mask_signal"):
@@ -365,9 +371,9 @@ def _force_include_dynamic(
         seen.add(name)
         dedup.append(item)
 
-    extra_allowance = min(4, len(extras))
+    # Permitimos un margen mayor para asegurar que el DSL quepa
+    extra_allowance = min(10, len(extras)) 
     return dedup[:max(max_dynamic, len(selected) + extra_allowance)]
-
 
 def _rank_solver_group(
     solvers: List[SolverFn],

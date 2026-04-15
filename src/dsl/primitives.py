@@ -5,7 +5,7 @@ Cada primitiva: Grid -> Grid (o Grid + param -> Grid)
 Son los bloques de construcción del DSL search engine.
 """
 import numpy as np
-from typing import List, Tuple, Optional, Dict, Any, Callable
+from typing import List, Tuple, Optional, Dict, Any, Callable 
 
 Grid = List[List[int]]
 
@@ -436,6 +436,207 @@ def draw_border(grid: Grid, color: int) -> Grid:
     return out
 
 
+def recolor_largest_object(grid: Grid, new_color: int) -> Grid:
+    """Cambia el color del objeto más grande, deja el resto igual."""
+    objs = extract_objects_raw(grid)
+    if not objs: return grid
+    largest = max(objs, key=lambda o: len(o["cells"]))
+    out = [row[:] for row in grid]
+    for r, c in largest["cells"]:
+        out[r][c] = new_color
+    return out
+
+def remove_smallest_object(grid: Grid) -> Grid:
+    """Elimina el objeto más pequeño (suele ser ruido/noise) pintándolo del color de fondo."""
+    objs = extract_objects_raw(grid)
+    if not objs: return grid
+    smallest = min(objs, key=lambda o: len(o["cells"]))
+    bg_color = _bg(grid)
+    out = [row[:] for row in grid]
+    for r, c in smallest["cells"]:
+        out[r][c] = bg_color
+    return out
+
+def keep_color_mask(grid: Grid, color: int) -> Grid:
+    """Deja solo los píxeles del color especificado, el resto a fondo."""
+    bg_color = _bg(grid)
+    return [[val if val == color else bg_color for val in row] for row in grid]
+
+# ============================================
+# PRIMITIVA 1: Flood fill por componente conexo
+# ============================================
+def extract_connected_components(grid, color=None, connectivity=4):
+    """
+    Extrae todos los componentes conexos de un grid.
+    Si color=None, extrae de todos los colores (excepto 0=fondo).
+    Retorna lista de dicts: [{'color': c, 'pixels': [(r,c),...], 'bbox': (r1,c1,r2,c2)}]
+    """
+    import numpy as np
+    grid = np.array(grid)
+    rows, cols = grid.shape
+    visited = np.zeros_like(grid, dtype=bool)
+    components = []
+    
+    dirs_4 = [(-1,0),(1,0),(0,-1),(0,1)]
+    dirs_8 = dirs_4 + [(-1,-1),(-1,1),(1,-1),(1,1)]
+    dirs = dirs_4 if connectivity == 4 else dirs_8
+    
+    for r in range(rows):
+        for c in range(cols):
+            if visited[r][c]:
+                continue
+            val = grid[r][c]
+            if val == 0:  # fondo
+                visited[r][c] = True
+                continue
+            if color is not None and val != color:
+                visited[r][c] = True
+                continue
+            
+            # BFS
+            pixels = []
+            queue = [(r, c)]
+            visited[r][c] = True
+            while queue:
+                cr, cc = queue.pop(0)
+                pixels.append((cr, cc))
+                for dr, dc in dirs:
+                    nr, nc = cr + dr, cc + dc
+                    if 0 <= nr < rows and 0 <= nc < cols and not visited[nr][nc] and grid[nr][nc] == val:
+                        visited[nr][nc] = True
+                        queue.append((nr, nc))
+            
+            rs = [p[0] for p in pixels]
+            cs = [p[1] for p in pixels]
+            components.append({
+                'color': int(val),
+                'pixels': pixels,
+                'bbox': (min(rs), min(cs), max(rs), max(cs)),
+                'size': len(pixels)
+            })
+    
+    return components
+
+
+# ============================================
+# PRIMITIVA 2: Dividir grid por líneas separadoras
+# ============================================
+def split_grid_by_separator(grid, sep_color=None):
+    """
+    Detecta líneas horizontales y verticales completas de un color
+    y divide el grid en sub-grids.
+    """
+    import numpy as np
+    grid = np.array(grid)
+    rows, cols = grid.shape
+    
+    # Auto-detectar color separador si no se especifica
+    if sep_color is None:
+        for c in range(10):
+            # Buscar filas completas de color c
+            h_lines = [r for r in range(rows) if all(grid[r, :] == c)]
+            v_lines = [col for col in range(cols) if all(grid[:, col] == c)]
+            if len(h_lines) >= 1 or len(v_lines) >= 1:
+                sep_color = c
+                break
+        if sep_color is None:
+            return [grid.tolist()]
+    
+    # Encontrar filas y columnas separadoras
+    h_seps = [r for r in range(rows) if all(grid[r, :] == sep_color)]
+    v_seps = [c for c in range(cols) if all(grid[:, c] == sep_color)]
+    
+    # Crear rangos de filas
+    row_ranges = []
+    prev = 0
+    for h in h_seps:
+        if h > prev:
+            row_ranges.append((prev, h))
+        prev = h + 1
+    if prev < rows:
+        row_ranges.append((prev, rows))
+    
+    # Crear rangos de columnas
+    col_ranges = []
+    prev = 0
+    for v in v_seps:
+        if v > prev:
+            col_ranges.append((prev, v))
+        prev = v + 1
+    if prev < cols:
+        col_ranges.append((prev, cols))
+    
+    # Extraer sub-grids
+    sub_grids = []
+    for r1, r2 in row_ranges:
+        row_of_grids = []
+        for c1, c2 in col_ranges:
+            sub = grid[r1:r2, c1:c2].tolist()
+            row_of_grids.append(sub)
+        sub_grids.append(row_of_grids)
+    
+    return sub_grids
+
+
+# ============================================
+# PRIMITIVA 3: Contar colores
+# ============================================
+def count_colors(grid, exclude_background=True):
+    """Retorna dict {color: count} ordenado por frecuencia."""
+    import numpy as np
+    grid = np.array(grid)
+    unique, counts = np.unique(grid, return_counts=True)
+    result = {}
+    for u, c in sorted(zip(unique, counts), key=lambda x: -x[1]):
+        if exclude_background and u == 0:
+            continue
+        result[int(u)] = int(c)
+    return result
+
+
+# ============================================
+# PRIMITIVA 4: Aplicar transformación por objeto
+# ============================================
+def apply_per_object(grid, transform_fn, background=0):
+    """
+    Extrae cada componente conexo, aplica transform_fn a cada uno,
+    y recompone el grid.
+    transform_fn recibe un sub-grid (recortado al bbox del objeto) 
+    y retorna un sub-grid transformado.
+    """
+    import numpy as np
+    grid = np.array(grid)
+    result = np.full_like(grid, background)
+    components = extract_connected_components(grid)
+    
+    for comp in components:
+        r1, c1, r2, c2 = comp['bbox']
+        # Extraer sub-grid del objeto
+        sub = np.full((r2-r1+1, c2-c1+1), background, dtype=grid.dtype)
+        for (r, c) in comp['pixels']:
+            sub[r-r1][c-c1] = grid[r][c]
+        
+        # Aplicar transformación
+        transformed = np.array(transform_fn(sub.tolist()))
+        
+        # Pegar de vuelta (centrado en el mismo bbox)
+        tr, tc = transformed.shape
+        for r in range(min(tr, result.shape[0]-r1)):
+            for c in range(min(tc, result.shape[1]-c1)):
+                if transformed[r][c] != background:
+                    result[r1+r][c1+c] = transformed[r][c]
+    
+    return result.tolist()
+
+
+# ============================================
+# PRIMITIVA 5: Ordenar objetos por tamaño
+# ============================================
+def sort_objects_by_size(grid, descending=True):
+    """Retorna lista de componentes ordenados por número de píxeles."""
+    components = extract_connected_components(grid)
+    return sorted(components, key=lambda x: x['size'], reverse=descending)
+
 # ================================================================
 # REGISTRO DE PRIMITIVAS
 # ================================================================
@@ -469,8 +670,20 @@ UNARY_PRIMITIVES: List[Tuple[str, Callable]] = [
     ("make_symmetric_v",  make_symmetric_v),
     ("complete_pattern",  complete_pattern_tiling),
     ("invert_binary",     invert_colors_binary),
+    ("recolor_largest_object", recolor_largest_object),
+    ("remove_smallest_object", remove_smallest_object),
+    ("keep_color_mask", keep_color_mask),
+    
 ]
 
+PRIMITIVES = {
+    # ... existentes ...
+    'extract_connected_components': extract_connected_components,
+    'split_grid_by_separator': split_grid_by_separator,
+    'count_colors': count_colors,
+    'apply_per_object': apply_per_object,
+    'sort_objects_by_size': sort_objects_by_size,
+}
 # Para lookup rápido
 PRIMITIVES_BY_NAME: Dict[str, Callable] = {name: fn for name, fn in UNARY_PRIMITIVES}
 

@@ -1,0 +1,26 @@
+{
+  "model": "gpt-4o",
+  "tasks": 20,
+  "solved": 1,
+  "rate": 0.05,
+  "retries": 5,
+  "temperature": 0.3,
+  "top_errors": [
+    [
+      "Solver returned None (failed its own validation)",
+      91
+    ],
+    [
+      "Train 0: 18/90 pixels wrong (20% error). Grid shape (9, 10)",
+      3
+    ],
+    [
+      "Runtime error: IndexError: index 9 is out of bounds for axis 1 with size 9\n  File \"<string>\", line 22, in solve_task\n  File \"<string>\", line 15, in shift_right\nIndexError: index 9 is out of bounds for axis 1 with size 9\n",
+      1
+    ],
+    [
+      "Runtime error: ZeroDivisionError: integer modulo by zero\n  File \"<string>\", line 28, in solve_task\n  File \"<string>\", line 20, in transform_grid\nZeroDivisionError: integer modulo by zero\n",
+      1
+    ]
+  ]
+}

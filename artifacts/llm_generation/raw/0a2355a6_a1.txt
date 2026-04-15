@@ -1,0 +1,65 @@
+To solve the given ARC task, we need to identify the transformation pattern between the input and output grids. Upon examining the provided examples, we can observe the following:
+
+1. The input grids contain patterns of the number `8` that form distinct shapes.
+2. These shapes are transformed into different colors in the output grid, specifically using numbers `1`, `2`, and `3`.
+3. Each distinct shape of `8`s in the input grid is replaced by a unique color in the output grid.
+
+The task can be broken down into the following steps:
+- Identify connected components of `8`s in the input grid.
+- Assign a unique color to each connected component in the output grid.
+
+Here's the implementation of the solution:
+
+```python
+import numpy as np
+from scipy.ndimage import label
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        # Find connected components of 8s
+        structure = np.array([[1, 1, 1],
+                              [1, 1, 1],
+                              [1, 1, 1]])
+        labeled, num_features = label(input_grid == 8, structure=structure)
+        
+        # Map each component to a unique color starting from 1
+        output_grid = np.zeros_like(input_grid)
+        for i in range(1, num_features + 1):
+            output_grid[labeled == i] = i
+        
+        # If transformation doesn't match expected_output, return None
+        if not np.array_equal(output_grid, expected_output):
+            return None
+    
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        
+        # Apply same transformation logic
+        labeled, num_features = label(input_grid == 8, structure=structure)
+        
+        # Map each component to a unique color starting from 1
+        result = np.zeros_like(input_grid)
+        for i in range(1, num_features + 1):
+            result[labeled == i] = i
+        
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+### Explanation:
+- **Connected Components**: We use `scipy.ndimage.label` to identify connected components of `8`s in the input grid. This function labels each connected component with a unique integer.
+- **Color Assignment**: Each labeled component is assigned a unique color starting from `1`.
+- **Validation**: For each training example, we ensure that the transformed grid matches the expected output grid.
+- **Prediction**: The same transformation logic is applied to the test grids to generate predictions.
+
+This solution should work for the given task based on the observed pattern and transformation rules.

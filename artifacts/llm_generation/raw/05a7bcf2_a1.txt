@@ -1,0 +1,82 @@
+To solve this ARC task, we need to analyze the given training example and identify the transformation rule that converts the input grid to the output grid. Let's break down the steps:
+
+1. **Identify Objects in the Grid**: 
+   - The grid contains numbers like 0, 2, 4, and 8.
+   - The number 8 seems to be a vertical line in the grid.
+   - The number 2 appears to be a horizontal line.
+   - The number 4 appears to be a small block or rectangle.
+
+2. **Transformation Analysis**:
+   - The input grid has vertical lines of 8 and horizontal lines of 2.
+   - The output grid seems to have additional horizontal lines of 2 that extend from the existing horizontal lines.
+
+3. **Rule Extraction**:
+   - For each row in the grid, if there is a horizontal line of 2, extend it to the left and right until it hits a non-zero number or the edge of the grid.
+
+4. **Implementation**:
+   - Iterate over each row in the grid.
+   - For each row, find segments of 2s and extend them horizontally.
+
+Here's the implementation of the solution:
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+
+    def transform_grid(grid):
+        grid = grid.copy()
+        for i in range(grid.shape[0]):
+            row = grid[i]
+            # Find all segments of 2s
+            start = None
+            for j in range(grid.shape[1]):
+                if row[j] == 2:
+                    if start is None:
+                        start = j
+                else:
+                    if start is not None:
+                        # Extend the segment from start to j-1
+                        for k in range(start, j):
+                            # Extend left
+                            l = k
+                            while l > 0 and row[l-1] == 0:
+                                row[l-1] = 2
+                                l -= 1
+                            # Extend right
+                            r = k
+                            while r < grid.shape[1] - 1 and row[r+1] == 0:
+                                row[r+1] = 2
+                                r += 1
+                        start = None
+            # If the row ends with a segment of 2s
+            if start is not None:
+                for k in range(start, grid.shape[1]):
+                    # Extend left
+                    l = k
+                    while l > 0 and row[l-1] == 0:
+                        row[l-1] = 2
+                        l -= 1
+        return grid
+
+    # Validate against training examples
+    for ex in train:
+        inp = np.array(ex["input"])
+        expected = np.array(ex["output"])
+        result = transform_grid(inp)
+        if not np.array_equal(result, expected):
+            return None
+
+    # Apply the rule to test examples
+    predictions = []
+    for ex in test:
+        inp = np.array(ex["input"])
+        result = transform_grid(inp)
+        predictions.append(result.tolist())
+
+    return predictions
+```
+
+This function first validates the transformation rule against the training examples and then applies the same rule to the test examples. If the transformation fails on any training example, it returns `None`. Otherwise, it returns the transformed test grids.

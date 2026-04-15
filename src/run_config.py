@@ -27,16 +27,16 @@ class RunConfig:
     enable_regression_guard: bool = True
 
     # Budgeting — OPTIMIZED: balance speed vs coverage
-    max_seconds_per_task: float = 2.5       # was 2.0 — slightly more time for near-misses
-    max_seconds_per_task_deep: float = 5.0  # was 8.0 — reduced, deep search was too slow
+    max_seconds_per_task: float = 15.0      
+    max_seconds_per_task_deep: float = 15.0  
 
     # Scheduler caps — OPTIMIZED based on win analysis
     # Static: only 7 wins from 48 slots → cut aggressively
     # Dynamic: 44 wins from 24 slots → keep reasonable
     # Compositions (scheduler): 0 wins from 220 slots → cut HARD
-    max_static: int = 20
-    max_dynamic: int = 18
-    max_compositions: int = 15  # was 220! Only DSL chains win, not scheduler compositions
+    max_static: int = 50
+    max_dynamic: int = 45
+    max_compositions: int = 150  
 
     # Output / I-O
     output_path: str = "submission.json"
@@ -98,11 +98,11 @@ def make_local_research_config() -> RunConfig:
         enable_deep_search=True,
         enable_solver_stats=True,
         enable_regression_guard=True,
-        max_seconds_per_task=2.5,
-        max_seconds_per_task_deep=5.0,
+        max_seconds_per_task=15.0,
+        max_seconds_per_task_deep=30.0,
         max_static=20,
-        max_dynamic=30,
-        max_compositions=0,
+        max_dynamic=45,
+        max_compositions=15,
         use_routing=True,
         output_path="submission_fase12.json",
         dataset_path="data/train",
@@ -124,11 +124,11 @@ def make_local_fast_config() -> RunConfig:
         enable_deep_search=False,
         enable_solver_stats=True,
         enable_regression_guard=True,
-        max_seconds_per_task=1.0,
-        max_seconds_per_task_deep=2.0,
+        max_seconds_per_task=20.0,
+        max_seconds_per_task_deep=15.0,
         max_static=12,
-        max_dynamic=10,
-        max_compositions=5,
+        max_dynamic=45,
+        max_compositions=15,
         use_routing=True,
         output_path="submission_fast.json",
         dataset_path="data/train",
@@ -153,10 +153,10 @@ def make_kaggle_submission_config(
         enable_deep_search=True,
         enable_solver_stats=True,
         enable_regression_guard=False,
-        max_seconds_per_task=8.0,       # more generous for kaggle
-        max_seconds_per_task_deep=20.0,  # more generous for kaggle
+        max_seconds_per_task=15.0,      
+        max_seconds_per_task_deep=20.0, 
         max_static=20,
-        max_dynamic=30,
+        max_dynamic=45,
         max_compositions=5,  
         use_routing=True,
         output_path="submission.json",

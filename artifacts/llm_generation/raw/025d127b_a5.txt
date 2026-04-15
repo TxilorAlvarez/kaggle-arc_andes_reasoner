@@ -1,0 +1,63 @@
+To address the issue, let's carefully analyze the problem and the transformation pattern:
+
+### Observations:
+1. **Pattern Identification**:
+   - Each row in the grid has non-zero elements that need to be shifted one position to the right.
+   - The rightmost column should remain zero, meaning any non-zero element that would shift out of bounds is effectively removed.
+
+2. **Error in Previous Attempts**:
+   - The previous implementation attempted to shift elements but did not correctly handle the case where elements might shift out of bounds.
+
+3. **Correct Approach**:
+   - For each row, identify non-zero elements.
+   - Shift these elements one position to the right, ensuring that elements do not exceed the grid's boundary.
+   - The rightmost column should always remain zero.
+
+### Implementation:
+Let's implement the solution with the above observations in mind:
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+
+    def shift_right(grid):
+        result = np.zeros_like(grid)
+        for i, row in enumerate(grid):
+            # Find non-zero elements
+            non_zero_indices = np.nonzero(row)[0]
+            if len(non_zero_indices) > 0:
+                # Shift non-zero elements to the right by one
+                shifted_indices = non_zero_indices + 1
+                # Only keep indices that are within bounds
+                valid_indices = shifted_indices[shifted_indices < len(row)]
+                # Map original non-zero elements to valid shifted positions
+                result[i, valid_indices] = row[non_zero_indices[:len(valid_indices)]]
+        return result
+
+    # Validate the transformation on training examples
+    for ex in train:
+        inp = np.array(ex["input"])
+        expected = np.array(ex["output"])
+        result = shift_right(inp)
+        if not np.array_equal(result, expected):
+            return None
+
+    # Apply the transformation to test examples
+    predictions = []
+    for ex in test:
+        inp = np.array(ex["input"])
+        result = shift_right(inp)
+        predictions.append(result.tolist())
+
+    return predictions
+```
+
+### Explanation:
+- **Shift Logic**: For each row, we find the indices of non-zero elements and attempt to shift them one position to the right. We ensure that the shifted indices do not exceed the grid's width.
+- **Validation**: We validate this logic against all training examples. If any example fails, we return `None`.
+- **Prediction**: After successful validation, we apply the transformation to the test examples and return the results.
+
+This approach ensures that the transformation is applied correctly and efficiently handles the boundary conditions.

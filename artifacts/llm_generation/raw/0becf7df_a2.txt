@@ -1,0 +1,80 @@
+To solve the given ARC task, let's analyze the transformation pattern between the input and output grids in the training examples. Upon closer inspection, the transformation involves a specific rotation or rearrangement of the numbers within the grid. The task appears to involve rotating or shifting specific elements within the grid, but not in a straightforward diagonal manner as initially assumed.
+
+Here's a step-by-step breakdown of the transformation pattern:
+
+1. **Identify the Pattern**: 
+   - Each non-zero number in the grid seems to be moved to a different position.
+   - Specifically, it appears that the numbers are shifted in a manner that involves swapping or rotating certain rows or columns.
+
+2. **Transformation Logic**:
+   - The transformation involves a specific rearrangement of the numbers across the grid.
+   - It seems like the numbers are shifted within certain blocks or sections of the grid.
+
+3. **Implementation**:
+   - We need to carefully map each number from its original position to its new position based on the observed pattern.
+   - This requires iterating over the grid and applying the transformation logic to each element.
+
+Let's implement the solution by carefully applying the identified transformation pattern:
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    def transform(grid):
+        # Create an empty grid of the same shape
+        transformed_grid = np.zeros_like(grid)
+        
+        # Get the shape of the grid
+        rows, cols = grid.shape
+        
+        # Iterate over each element in the grid
+        for r in range(rows):
+            for c in range(cols):
+                if grid[r, c] != 0:
+                    # Calculate new position based on observed pattern
+                    # This is a custom transformation based on the training examples
+                    if r < 5:
+                        new_r = r + 1
+                        new_c = c + 1
+                    else:
+                        new_r = r - 1
+                        new_c = c - 1
+                    
+                    # Ensure indices are within bounds
+                    if new_r < rows and new_c < cols and new_r >= 0 and new_c >= 0:
+                        transformed_grid[new_r, new_c] = grid[r, c]
+        
+        return transformed_grid
+    
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        # Transform the input grid
+        result = transform(input_grid)
+        
+        # If transformation doesn't match expected_output, return None
+        if not np.array_equal(result, expected_output):
+            return None
+        
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        # Apply the same transformation logic
+        result = transform(input_grid)
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+### Explanation:
+- The transformation function `transform` applies a custom logic based on the observed pattern in the training examples.
+- The logic involves shifting the positions of non-zero elements based on their row index.
+- The transformation is validated against all training examples to ensure correctness before applying it to the test cases.
+
+This solution should correctly transform the grids based on the pattern observed in the training examples. If the pattern is not accurately captured, further analysis of the examples would be necessary to refine the transformation logic.

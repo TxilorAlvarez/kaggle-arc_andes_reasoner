@@ -1,0 +1,66 @@
+To solve this ARC task, we need to identify the transformation pattern from the given training examples. The task involves transforming a grid by extending the rows containing non-zero elements horizontally across the entire row. Let's break down the solution step-by-step:
+
+1. **Understanding the Transformation**:
+   - In each training example, the input grid has rows with scattered non-zero elements.
+   - The output grid has these non-zero elements extended across the entire row.
+   - The transformation involves identifying rows with non-zero elements and filling the entire row with the first non-zero element found in that row.
+
+2. **Implementation Steps**:
+   - For each row in the input grid, check if there is any non-zero element.
+   - If a non-zero element is found, fill the entire row with that element.
+   - If no non-zero element is found, leave the row unchanged (filled with zeros).
+
+3. **Validation**:
+   - Apply the transformation to each training example and compare the result with the expected output.
+   - If any transformation does not match the expected output, return `None`.
+
+4. **Prediction**:
+   - Apply the same transformation logic to the test examples to generate predictions.
+
+Here's the complete implementation of the `solve_task` function:
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    def transform(grid):
+        grid = np.array(grid)
+        output_grid = np.zeros_like(grid)
+        
+        for i, row in enumerate(grid):
+            non_zero_elements = row[row != 0]
+            if non_zero_elements.size > 0:
+                first_non_zero = non_zero_elements[0]
+                output_grid[i] = first_non_zero
+        
+        return output_grid
+    
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        result = transform(input_grid)
+        
+        if not np.array_equal(result, expected_output):
+            return None
+    
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        result = transform(input_grid)
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+### Explanation:
+- **Transform Function**: This function takes a grid as input, processes each row to find the first non-zero element, and fills the row with that element.
+- **Validation**: We ensure the transformation matches the expected output for all training examples.
+- **Prediction**: We apply the validated transformation to the test examples to generate the output.
+
+This solution should work for the given task, ensuring that the transformation logic is consistent across both training and test examples.

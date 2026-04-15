@@ -1,0 +1,590 @@
+"""
+ANDES REASONER - Pixel Diff Rule Solver
+
+Para tasks donde input y output tienen la misma forma y solo difieren
+en unos pocos pixels. Aprende qué regla local determina el cambio.
+
+Estrategias:
+1. Color mapping simple (todos los pixels de color A → B)
+2. Neighbor-count rule (pixel cambia si tiene N vecinos de color X)
+3. Enclosed/surrounded rule (pixel cambia si está rodeado)
+4. Symmetry completion (pixel cambia para completar simetría)
+5. Pattern-based (pixel cambia si su vecindario 3x3 matchea un template)
+"""
+
+from typing import List, Optional, Dict, Tuple, Set
+from collections import Counter
+
+
+def _get_neighbors(grid, r, c, include_diag=True):
+    """Retorna lista de (valor, dr, dc) de vecinos."""
+    h, w = len(grid), len(grid[0])
+    dirs = [(-1,0),(1,0),(0,-1),(0,1)]
+    if include_diag:
+        dirs += [(-1,-1),(-1,1),(1,-1),(1,1)]
+    result = []
+    for dr, dc in dirs:
+        nr, nc = r + dr, c + dc
+        if 0 <= nr < h and 0 <= nc < w:
+            result.append((grid[nr][nc], dr, dc))
+    return result
+
+
+def _get_neighbor_counts(grid, r, c, include_diag=True):
+    """Retorna Counter de colores vecinos."""
+    neighbors = _get_neighbors(grid, r, c, include_diag)
+    return Counter(v for v, _, _ in neighbors)
+
+
+def _get_3x3_patch(grid, r, c, pad=-1):
+    """Extrae el parche 3x3 centrado en (r,c). Pad para bordes."""
+    h, w = len(grid), len(grid[0])
+    patch = []
+    for dr in [-1, 0, 1]:
+        row = []
+        for dc in [-1, 0, 1]:
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < h and 0 <= nc < w:
+                row.append(grid[nr][nc])
+            else:
+                row.append(pad)
+        patch.append(tuple(row))
+    return tuple(patch)
+
+
+def _get_cross_colors(grid, r, c):
+    """Colores en las 4 direcciones cardinales (hasta el borde)."""
+    h, w = len(grid), len(grid[0])
+    dirs = {'up': [], 'down': [], 'left': [], 'right': []}
+    for dr in range(1, h):
+        nr = r - dr
+        if nr >= 0:
+            dirs['up'].append(grid[nr][c])
+        else:
+            break
+    for dr in range(1, h):
+        nr = r + dr
+        if nr < h:
+            dirs['down'].append(grid[nr][c])
+        else:
+            break
+    for dc in range(1, w):
+        nc = c - dc
+        if nc >= 0:
+            dirs['left'].append(grid[r][nc])
+        else:
+            break
+    for dc in range(1, w):
+        nc = c + dc
+        if nc < w:
+            dirs['right'].append(grid[r][nc])
+        else:
+            break
+    return dirs
+
+
+def _extract_diffs(inp, out):
+    """Extrae lista de cambios entre input y output."""
+    if len(inp) != len(out) or len(inp[0]) != len(out[0]):
+        return None
+    diffs = []
+    for r in range(len(inp)):
+        for c in range(len(inp[0])):
+            if inp[r][c] != out[r][c]:
+                diffs.append((r, c, inp[r][c], out[r][c]))
+    return diffs
+
+
+def _extract_nochange(inp, out):
+    """Extrae pixels que NO cambian pero tienen el color 'from'."""
+    if len(inp) != len(out) or len(inp[0]) != len(out[0]):
+        return None
+    same = []
+    for r in range(len(inp)):
+        for c in range(len(inp[0])):
+            if inp[r][c] == out[r][c]:
+                same.append((r, c, inp[r][c]))
+    return same
+
+
+# ================================================================
+# ESTRATEGIA 1: Neighbor count rule
+# "pixel de color A con exactamente N vecinos de color B → cambia a C"
+# ================================================================
+
+def _try_neighbor_count_rule(train):
+    """Intenta aprender: pixel(color=A) con N vecinos de color B → color C."""
+    # Recopilar todos los diffs y no-diffs
+    all_changed = []     # (neighbor_counts, from_color, to_color)
+    all_unchanged = []   # (neighbor_counts, color) -- pixels que NO cambian pero tienen from_color
+
+    from_to_pairs = set()
+
+    for ex in train:
+        inp, out = ex['input'], ex['output']
+        diffs = _extract_diffs(inp, out)
+        if diffs is None:
+            return None
+        
+        for r, c, old, new in diffs:
+            nc = _get_neighbor_counts(inp, r, c, include_diag=True)
+            all_changed.append((dict(nc), old, new, r, c))
+            from_to_pairs.add((old, new))
+    
+    if not from_to_pairs:
+        return None
+    
+    # Para cada from→to pair, buscar qué distingue los changed de los unchanged
+    for from_c, to_c in from_to_pairs:
+        # Recopilar features de pixels que SÍ cambian (from_c → to_c)
+        changed_features = []
+        for nc, old, new, r, c in all_changed:
+            if old == from_c and new == to_c:
+                changed_features.append(nc)
+        
+        if not changed_features:
+            continue
+        
+        # Recopilar features de pixels que NO cambian pero tienen color from_c
+        unchanged_features = []
+        for ex in train:
+            inp, out = ex['input'], ex['output']
+            for r in range(len(inp)):
+                for c in range(len(inp[0])):
+                    if inp[r][c] == from_c and out[r][c] == from_c:
+                        nc = _get_neighbor_counts(inp, r, c, include_diag=True)
+                        unchanged_features.append(dict(nc))
+        
+        # Buscar un color de vecino y un count que separe changed de unchanged
+        all_neighbor_colors = set()
+        for nc in changed_features + unchanged_features:
+            all_neighbor_colors.update(nc.keys())
+        
+        for check_color in all_neighbor_colors:
+            # ¿Qué counts de check_color tienen los changed?
+            changed_counts = [nc.get(check_color, 0) for nc in changed_features]
+            unchanged_counts = [nc.get(check_color, 0) for nc in unchanged_features]
+            
+            # Buscar threshold: changed tienen >= T, unchanged tienen < T
+            for threshold in range(0, 9):
+                changed_pass = all(cc >= threshold for cc in changed_counts)
+                unchanged_fail = all(uc < threshold for uc in unchanged_counts)
+                
+                if changed_pass and unchanged_fail and threshold > 0:
+                    # Encontramos regla!
+                    return {
+                        'type': 'neighbor_count_ge',
+                        'from_color': from_c,
+                        'to_color': to_c,
+                        'check_color': check_color,
+                        'threshold': threshold,
+                        'include_diag': True,
+                    }
+            
+            # Buscar threshold: changed tienen == T exacto
+            if len(set(changed_counts)) == 1:
+                exact = changed_counts[0]
+                if all(uc != exact for uc in unchanged_counts):
+                    return {
+                        'type': 'neighbor_count_eq',
+                        'from_color': from_c,
+                        'to_color': to_c,
+                        'check_color': check_color,
+                        'threshold': exact,
+                        'include_diag': True,
+                    }
+        
+        # Probar sin diagonales
+        changed_features_4 = []
+        for ex in train:
+            inp, out = ex['input'], ex['output']
+            for r, c, old, new in _extract_diffs(inp, out) or []:
+                if old == from_c and new == to_c:
+                    nc = _get_neighbor_counts(inp, r, c, include_diag=False)
+                    changed_features_4.append(dict(nc))
+        
+        unchanged_features_4 = []
+        for ex in train:
+            inp, out = ex['input'], ex['output']
+            for r in range(len(inp)):
+                for c in range(len(inp[0])):
+                    if inp[r][c] == from_c and out[r][c] == from_c:
+                        nc = _get_neighbor_counts(inp, r, c, include_diag=False)
+                        unchanged_features_4.append(dict(nc))
+        
+        all_nc4 = set()
+        for nc in changed_features_4 + unchanged_features_4:
+            all_nc4.update(nc.keys())
+        
+        for check_color in all_nc4:
+            changed_counts = [nc.get(check_color, 0) for nc in changed_features_4]
+            unchanged_counts = [nc.get(check_color, 0) for nc in unchanged_features_4]
+            
+            for threshold in range(0, 5):
+                if all(cc >= threshold for cc in changed_counts) and \
+                   all(uc < threshold for uc in unchanged_counts) and threshold > 0:
+                    return {
+                        'type': 'neighbor_count_ge',
+                        'from_color': from_c,
+                        'to_color': to_c,
+                        'check_color': check_color,
+                        'threshold': threshold,
+                        'include_diag': False,
+                    }
+            
+            if len(set(changed_counts)) == 1:
+                exact = changed_counts[0]
+                if all(uc != exact for uc in unchanged_counts):
+                    return {
+                        'type': 'neighbor_count_eq',
+                        'from_color': from_c,
+                        'to_color': to_c,
+                        'check_color': check_color,
+                        'threshold': exact,
+                        'include_diag': False,
+                    }
+    
+    return None
+
+
+def _apply_neighbor_count_rule(grid, rule):
+    """Aplica una regla de neighbor count al grid."""
+    h, w = len(grid), len(grid[0])
+    out = [row[:] for row in grid]
+    
+    from_c = rule['from_color']
+    to_c = rule['to_color']
+    check_c = rule['check_color']
+    threshold = rule['threshold']
+    diag = rule['include_diag']
+    rule_type = rule['type']
+    
+    for r in range(h):
+        for c in range(w):
+            if grid[r][c] != from_c:
+                continue
+            nc = _get_neighbor_counts(grid, r, c, include_diag=diag)
+            count = nc.get(check_c, 0)
+            
+            if rule_type == 'neighbor_count_ge' and count >= threshold:
+                out[r][c] = to_c
+            elif rule_type == 'neighbor_count_eq' and count == threshold:
+                out[r][c] = to_c
+    
+    return out
+
+
+# ================================================================
+# ESTRATEGIA 2: Row/column line fill
+# "rellenar 0s entre dos pixels de color A en la misma fila/columna"
+# ================================================================
+
+def _try_line_fill_rule(train):
+    """Intenta: fill 0s between same-color pixels on same row."""
+    for fill_axis in ['row', 'col', 'both']:
+        rule = {'type': 'line_fill', 'axis': fill_axis, 'pairs': set()}
+        all_ok = True
+        
+        for ex in train:
+            inp, out = ex['input'], ex['output']
+            diffs = _extract_diffs(inp, out)
+            if diffs is None:
+                all_ok = False
+                break
+            
+            # Intentar reproducir los diffs con line fill
+            predicted = _apply_line_fill(inp, fill_axis)
+            if predicted != out:
+                all_ok = False
+                break
+        
+        if all_ok:
+            return {'type': 'line_fill', 'axis': fill_axis}
+    
+    return None
+
+
+def _apply_line_fill(grid, axis):
+    """Rellena gaps entre pixels del mismo color en filas/columnas."""
+    h, w = len(grid), len(grid[0])
+    out = [row[:] for row in grid]
+    
+    if axis in ['row', 'both']:
+        for r in range(h):
+            _fill_gaps_in_line(out, r, 0, 0, 1, w)  # horizontal
+    
+    if axis in ['col', 'both']:
+        for c in range(w):
+            _fill_gaps_in_line(out, 0, c, 1, 0, h)  # vertical
+    
+    return out
+
+
+def _fill_gaps_in_line(grid, start_r, start_c, dr, dc, length):
+    """Rellena gaps de 0 entre dos pixels no-cero del mismo color en una línea."""
+    # Recopilar la línea
+    line = []
+    for i in range(length):
+        r = start_r + i * dr
+        c = start_c + i * dc
+        line.append((r, c, grid[r][c]))
+    
+    # Encontrar pares de mismo color con solo 0s entre ellos
+    non_zero = [(i, r, c, v) for i, (r, c, v) in enumerate(line) if v != 0]
+    
+    for idx in range(len(non_zero) - 1):
+        i1, r1, c1, v1 = non_zero[idx]
+        i2, r2, c2, v2 = non_zero[idx + 1]
+        
+        if v1 == v2:
+            # Verificar que todo entre ellos sea 0
+            all_zero = all(line[j][2] == 0 for j in range(i1 + 1, i2))
+            if all_zero and i2 - i1 > 1:
+                # Rellenar con un nuevo color (usar un color específico)
+                fill_color = _get_fill_color(v1)
+                for j in range(i1 + 1, i2):
+                    r, c, _ = line[j]
+                    grid[r][c] = fill_color
+
+
+def _get_fill_color(anchor_color):
+    """Determina el color de relleno. Por defecto color 2 para gaps."""
+    # Esto es heurístico - muchas tasks ARC usan color 2 para rellenar
+    return 2
+
+
+# ================================================================
+# ESTRATEGIA 3: Enclosed pixel rule  
+# "pixel de color A completamente rodeado por color B → cambia a C"
+# ================================================================
+
+def _try_enclosed_rule(train):
+    """Pixel que está completamente encerrado por cierto color."""
+    all_diffs_info = []
+    
+    for ex in train:
+        inp, out = ex['input'], ex['output']
+        diffs = _extract_diffs(inp, out)
+        if diffs is None or not diffs:
+            return None
+        all_diffs_info.append((inp, diffs))
+    
+    # Buscar: pixel cambiado está rodeado (4-connected) por un solo color
+    from_to = set()
+    for inp, diffs in all_diffs_info:
+        for r, c, old, new in diffs:
+            from_to.add((old, new))
+    
+    for from_c, to_c in from_to:
+        surround_color = None
+        rule_ok = True
+        
+        for inp, diffs in all_diffs_info:
+            for r, c, old, new in diffs:
+                if old != from_c or new != to_c:
+                    continue
+                nc = _get_neighbor_counts(inp, r, c, include_diag=False)
+                # Quitar from_c de los counts
+                non_self = {k: v for k, v in nc.items() if k != from_c}
+                if len(non_self) != 1:
+                    rule_ok = False
+                    break
+                sc = list(non_self.keys())[0]
+                if surround_color is None:
+                    surround_color = sc
+                elif surround_color != sc:
+                    rule_ok = False
+                    break
+            if not rule_ok:
+                break
+        
+        if rule_ok and surround_color is not None:
+            # Verificar: pixels de from_c que NO cambian, NO están rodeados
+            verify_ok = True
+            for ex in train:
+                inp, out = ex['input'], ex['output']
+                for r in range(len(inp)):
+                    for c in range(len(inp[0])):
+                        if inp[r][c] == from_c and out[r][c] == from_c:
+                            nc = _get_neighbor_counts(inp, r, c, include_diag=False)
+                            non_self = {k: v for k, v in nc.items() if k != from_c}
+                            if len(non_self) == 1 and list(non_self.keys())[0] == surround_color:
+                                verify_ok = False
+                                break
+                    if not verify_ok:
+                        break
+                if not verify_ok:
+                    break
+            
+            if verify_ok:
+                return {
+                    'type': 'enclosed',
+                    'from_color': from_c,
+                    'to_color': to_c,
+                    'surround_color': surround_color,
+                }
+    
+    return None
+
+
+def _apply_enclosed_rule(grid, rule):
+    h, w = len(grid), len(grid[0])
+    out = [row[:] for row in grid]
+    from_c = rule['from_color']
+    to_c = rule['to_color']
+    sc = rule['surround_color']
+    
+    for r in range(h):
+        for c in range(w):
+            if grid[r][c] != from_c:
+                continue
+            nc = _get_neighbor_counts(grid, r, c, include_diag=False)
+            non_self = {k: v for k, v in nc.items() if k != from_c}
+            if len(non_self) == 1 and list(non_self.keys())[0] == sc:
+                out[r][c] = to_c
+    return out
+
+
+# ================================================================
+# ESTRATEGIA 4: Unique/outlier color replacement
+# "el pixel cuyo color aparece menos veces → cambia al color dominante"
+# ================================================================
+
+def _try_outlier_replace_rule(train):
+    """Pixel con color raro → se reemplaza."""
+    rules = []
+    
+    for ex in train:
+        inp, out = ex['input'], ex['output']
+        diffs = _extract_diffs(inp, out)
+        if diffs is None or len(diffs) != 1:
+            return None
+        
+        r, c, old, new = diffs[0]
+        
+        # ¿old es un color que aparece exactamente 1 vez en el input?
+        color_counts = Counter()
+        for row in inp:
+            for v in row:
+                color_counts[v] += 1
+        
+        if color_counts.get(old, 0) != 1:
+            return None
+        
+        rules.append({'from': old, 'to': new, 'from_count': 1})
+    
+    # Verificar consistencia: to_color es siempre uno basado en vecindario
+    return {
+        'type': 'outlier_replace',
+        'to_rule': 'most_common_neighbor',
+    }
+
+
+def _apply_outlier_replace_rule(grid, rule):
+    h, w = len(grid), len(grid[0])
+    out = [row[:] for row in grid]
+    
+    color_counts = Counter()
+    for row in grid:
+        for v in row:
+            color_counts[v] += 1
+    
+    # Encontrar colores que aparecen exactamente 1 vez (excluyendo bg=0)
+    unique_colors = {c for c, cnt in color_counts.items() if cnt == 1 and c != 0}
+    
+    if not unique_colors:
+        return out
+    
+    for r in range(h):
+        for c in range(w):
+            if grid[r][c] in unique_colors:
+                # Reemplazar con el vecino más común (excluyendo 0 y el propio color)
+                nc = _get_neighbor_counts(grid, r, c, include_diag=True)
+                candidates = {k: v for k, v in nc.items() if k != 0 and k != grid[r][c]}
+                if candidates:
+                    out[r][c] = max(candidates, key=candidates.get)
+                else:
+                    # Usar vecino más común incluyendo 0
+                    nc_all = {k: v for k, v in nc.items() if k != grid[r][c]}
+                    if nc_all:
+                        out[r][c] = max(nc_all, key=nc_all.get)
+    
+    return out
+
+
+# ================================================================
+# MAIN SOLVER
+# ================================================================
+
+def solve_pixel_diff_rule(task):
+    """
+    Solver principal: intenta resolver tasks donde input→output
+    difiere en pocos pixels según una regla local.
+    """
+    train = task.get('train', [])
+    test = task.get('test', [])
+    
+    if not train or not test:
+        return None
+    
+    # Verificar que todos los train tienen misma forma input/output
+    for ex in train:
+        inp, out = ex['input'], ex['output']
+        if len(inp) != len(out) or len(inp[0]) != len(out[0]):
+            return None
+    
+    # Verificar que hay pocas diferencias (< 20% de pixels)
+    for ex in train:
+        inp, out = ex['input'], ex['output']
+        diffs = _extract_diffs(inp, out)
+        if diffs is None:
+            return None
+        total = len(inp) * len(inp[0])
+        if len(diffs) > total * 0.20:
+            return None
+    
+    # Intentar cada estrategia
+    strategies = [
+        ('line_fill', _try_line_fill_rule, _apply_line_fill_from_rule),
+        ('neighbor_count', _try_neighbor_count_rule, _apply_neighbor_count_rule),
+        ('enclosed', _try_enclosed_rule, _apply_enclosed_rule),
+        ('outlier_replace', _try_outlier_replace_rule, _apply_outlier_replace_rule),
+    ]
+    
+    for name, try_fn, apply_fn in strategies:
+        rule = try_fn(train)
+        if rule is None:
+            continue
+        
+        # Validar contra TODOS los train
+        all_match = True
+        for ex in train:
+            inp, out = ex['input'], ex['output']
+            predicted = apply_fn(inp, rule)
+            if predicted != out:
+                all_match = False
+                break
+        
+        if all_match:
+            # Generar train_predictions (requerido por _build_hypothesis)
+            train_preds = []
+            for ex in train:
+                train_preds.append(apply_fn(ex['input'], rule))
+            
+            # Aplicar a test
+            test_preds = []
+            for tex in test:
+                pred = apply_fn(tex['input'], rule)
+                test_preds.append(pred)
+            
+            return {
+                'train_predictions': train_preds,
+                'test_predictions': test_preds,
+                'engine_mode': f'pixel_diff_{name}',
+            }
+    
+    return None
+
+
+def _apply_line_fill_from_rule(grid, rule):
+    return _apply_line_fill(grid, rule['axis'])

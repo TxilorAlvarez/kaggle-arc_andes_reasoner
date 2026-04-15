@@ -10,7 +10,6 @@ Fase 13: Added 6 new contextual_color solvers.
 from typing import Dict, List, Callable
 from src.run_config import RunConfig
 
-
 def _dedupe_preserve_order(funcs: List) -> List:
     seen = set()
     out = []
@@ -56,7 +55,7 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     # ============================================================
     # BASE STATIC
     # ============================================================
-    _add_static("src.solvers.identity", "identity_solver")
+    _add_static("src.solvers.identity", "solve_grid_overlay_dynamic")
     _add_static("src.solvers.crop", "solve_crop")
     _add_static("src.solvers.symmetry", "solve_mirror_h")
     _add_static("src.solvers.symmetry", "solve_mirror_v")
@@ -75,8 +74,7 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     # LLM-GENERATED STATIC
     # ============================================================
     if config.allow_llm_generated_static:
-        _add_static("src.solvers.llm_generated", "solve_alternating_tile")
-        _add_static("src.solvers.llm_generated", "solve_self_tiling")
+        pass  # LLM generated solvers removed
 
     # ============================================================
     # CONSTRUCTION
@@ -113,8 +111,12 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     _add_dynamic("src.solvers.contextual_color", "solve_majority_color_fill_task")
     _add_dynamic("src.solvers.contextual_color", "solve_replace_color_pair_task")
     _add_dynamic("src.solvers.contextual_color", "solve_color_by_neighbor_count_task")
+    
+    # === NUEVO SOLVER (Fase A) ===
     _add_dynamic("src.solvers.grid_panel", "solve_grid_panel_task")
-
+    _add_dynamic("src.solvers.tiling_compression", "solve_repeating_tile_compression")
+    _add_dynamic("src.solvers.tiling_compression", "solve_repeating_tile_expansion")
+    _add_dynamic("src.solvers.pixel_diff_rule", "solve_pixel_diff_rule")
 
     # ============================================================
     # PATTERNS (megamódulo)
@@ -149,11 +151,6 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
 
     # ============================================================
     # OBJECT SELECT PLUS
-    # Note: _dedupe_preserve_order removes duplicates by function name.
-    # If object_select_plus has DIFFERENT implementations of
-    # solve_smallest_object etc., they'll be dropped. Only the
-    # first registered version (from object_select) survives.
-    # The unique solver here is solve_object_select_plus_task.
     # ============================================================
     _add_dynamic("src.solvers.object_select_plus", "solve_object_select_plus_task")
 

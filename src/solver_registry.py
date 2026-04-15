@@ -837,6 +837,16 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 1.20,
         "composable": False,
     },
+    "solve_pixel_diff_rule": {
+        "families": ["color_contextual", "pattern", "outlier", "compression", "mask", "frame"],
+        "subfamilies": ["color_inside_outside", "recolor_by_object_or_context", "single_pixel_outlier"],
+        "mode": "dynamic",
+        "kind": "contextual_color",
+        "cost": 2,
+        "preserves_shape": True,
+        "priority_base": 0.75,
+        "composable": False,
+    },
 }
 
 

@@ -25,7 +25,12 @@ from src.solvers.graph_translation_solver import solve_object_translation_graph
 try:
     from src.ensemble.synthesis.synthesizer import synthesize_program
 except ImportError:
-    from src.synthesis.synthesizer import synthesize_program
+    try:
+        from ensemble.synthesis.synthesizer import synthesize_program
+    except ImportError:
+        # Fallback: define a stub function if module not found
+        def synthesize_program(task, profile):
+            return None
 
 Grid = List[List[int]]
 
@@ -408,7 +413,7 @@ def run_ensemble(
         solver_stats=solver_stats,
     )
 
-        best = ranked[0] if ranked else hypotheses[0]
+    best = ranked[0] if ranked else hypotheses[0]
     best_solver_name = best.get("solver_name")
     best_type = best.get("type", best.get("mode", "unknown"))
     best_train_score = float(best.get("train_score", 0.0))

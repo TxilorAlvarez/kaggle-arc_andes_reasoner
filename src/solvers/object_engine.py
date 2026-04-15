@@ -599,6 +599,37 @@ def _all_train_match(preds, train_outputs) -> bool:
 
 
 # ============================================================
+# TEST COVERAGE CHECK
+# ============================================================
+
+def _all_test_objects_covered(test, rules, key_fn, bg_color=0):
+    """Verifica que TODOS los objetos del test tengan regla aprendida."""
+    for ex in test:
+        in_grid = grid_to_list(_normalize_grid(ex["input"]))
+        if bg_color == 0:
+            objs = find_objects(in_grid)
+        else:
+            objs = _find_objects_with_bg(in_grid, bg_color)
+        for obj in objs:
+            key = key_fn(obj)
+            if key not in rules:
+                return False
+    return True
+
+
+def _rules_are_trivial(rules) -> bool:
+    """Detecta reglas triviales que probablemente son coincidencia."""
+    if not rules:
+        return True
+    # Si TODAS las reglas son identity → probablemente falso positivo
+    if all(v[0] == "identity" for v in rules.values()):
+        return True
+    # Si solo hay 1 regla y es delete → output vacío, improbable
+    if len(rules) == 1 and list(rules.values())[0][0] == "delete":
+        return True
+
+    return False
+# ============================================================
 # v4 HELPER: Try a key function with all output modes
 # ============================================================
 
@@ -623,6 +654,10 @@ def _try_key_fn(
     )
     if rules is None:
         return None
+    if _rules_are_trivial(rules):
+        return None
+    if not _all_test_objects_covered(test, rules, key_fn, bg_color):
+        return None
 
     # Mode 1: same canvas
     if same_canvas_required:
@@ -632,6 +667,11 @@ def _try_key_fn(
                 _apply_rules_to_grid(ex["input"], rules, key_fn, bg_color)
                 for ex in test
             ]
+            # FIX 3: Verificar que el output no sea vacío
+            for pred in test_preds:
+                if all(all(c == bg_color for c in row) for row in pred):
+                    return None  # Output completamente vacío
+            # ==========================================
             return {
                 "train_predictions": train_preds,
                 "test_predictions": test_preds,
@@ -750,14 +790,20 @@ def solve_object_mapping_by_color_task(task: dict):
                 "test_predictions": test_preds,
                 "engine_mode": f"single_object_{program['selector_name']}_{program['output_mode']}",
             }
+        
+    # Intentos 5-
+    n_train = len(train_pairs)
+    min_train_for_relaxed = 3                                 
 
-       # ---------------------------------------------------------
-    # Intentos 5-9: RELAJADOS — solo si hay suficiente evidencia
-    # ---------------------------------------------------------
-    n_train = len(train)
-    min_train_for_relaxed = 3
+    # FIX: Verificar consistencia en cantidad de objetos por ejemplo
+    obj_counts_in = [len(pair[0]) for pair in train_pairs]
+    obj_counts_out = [len(pair[1]) for pair in train_pairs]
+    objects_consistent = (
+        max(obj_counts_in) - min(obj_counts_in) <= 1 and      
+        max(obj_counts_out) - min(obj_counts_out) <= 1        
+    )
 
-    if n_train >= min_train_for_relaxed:
+    if n_train >= min_train_for_relaxed and objects_consistent:
         # Intento 5: regla por COLOR solamente
         result = _try_key_fn(
             _color_only_key, "color_only",
@@ -785,17 +831,22 @@ def solve_object_mapping_by_color_task(task: dict):
         if result:
             return result
 
-        # Intento 8: background-aware extraction
-        bg_color = _detect_background(grid_to_list(_normalize_grid(train[0]["input"])))
-        if bg_color != 0:
-            bg_train_pairs = []
-            for ex in train:
-                in_grid = grid_to_list(_normalize_grid(ex["input"]))
-                out_grid = grid_to_list(_normalize_grid(ex["output"]))
-                in_objs = _find_objects_with_bg(in_grid, bg_color)
-                out_objs = _find_objects_with_bg(out_grid, bg_color)
-                bg_train_pairs.append((in_objs, out_objs))
+    # Intento 8: background-aware extraction
+    bg_color = _detect_background(grid_to_list(_normalize_grid(train[0]["input"])))
+    if bg_color != 0:
+        bg_consistent = True                               
+        bg_train_pairs = []
+        for ex in train:
+            in_grid = grid_to_list(_normalize_grid(ex["input"]))
+            out_grid = grid_to_list(_normalize_grid(ex["output"]))
+            in_objs = _find_objects_with_bg(in_grid, bg_color)
+            out_objs = _find_objects_with_bg(out_grid, bg_color)
+            if not in_objs or not out_objs:                
+                bg_consistent = False                     
+                break                                     
+            bg_train_pairs.append((in_objs, out_objs))
 
+        if bg_consistent:                                
             for key_fn, key_name, req_shape in [
                 (_shape_signature, "bg_shape", True),
                 (_color_shape_signature, "bg_color_shape", True),
@@ -810,14 +861,13 @@ def solve_object_mapping_by_color_task(task: dict):
                 )
                 if result:
                     return result
-
-        # Intento 9: size_bucket
-        result = _try_key_fn(
-            _size_bucket_key, "size_bucket",
-            train_pairs, train_inputs, train_outputs, test,
-            same_canvas_required, require_same_shape=False,
-        )
-        if result:
-            return result
+    # Intento 9: size_bucket
+    result = _try_key_fn(
+        _size_bucket_key, "size_bucket",
+        train_pairs, train_inputs, train_outputs, test,
+        same_canvas_required, require_same_shape=False,
+    )
+    if result:
+        return result
 
     return None

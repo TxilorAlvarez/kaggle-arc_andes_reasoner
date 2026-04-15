@@ -1,0 +1,77 @@
+To solve this task, we need to identify the transformation pattern from the given training examples. Let's analyze the examples:
+
+### Observations:
+1. **Input Grid Structure**: The input grids have a consistent pattern where each row contains a sequence of numbers with zeros acting as separators or padding.
+2. **Output Grid Structure**: The output grids are smaller and seem to extract certain non-zero segments from the input grid.
+3. **Pattern Recognition**:
+   - The output grid seems to be formed by extracting segments of non-zero numbers from the input grid.
+   - Specifically, it seems to extract the segments that are separated by rows of a single repeating number (like the rows of `1`s, `2`s, `3`s, etc.).
+   - The extracted segments are then concatenated to form the output grid.
+
+### Transformation Logic:
+1. **Identify Separator Rows**: Rows that contain a single repeating number (e.g., all `1`s, all `2`s, etc.) are used as separators.
+2. **Extract Segments**: For each segment between these separator rows, extract non-zero numbers.
+3. **Concatenate Segments**: Combine these extracted segments to form the output grid.
+
+### Implementation:
+We'll implement this logic in the `solve_task` function. The function will:
+- Iterate over each training example to validate the transformation.
+- Apply the same transformation to the test examples to produce the predictions.
+
+Here's the complete implementation:
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    def transform(input_grid):
+        rows, cols = input_grid.shape
+        output_segments = []
+        
+        i = 0
+        while i < rows:
+            # Check if the row is a separator (all same non-zero number)
+            if np.all(input_grid[i] == input_grid[i][0]) and input_grid[i][0] != 0:
+                i += 1
+                continue
+            
+            # Collect non-zero segments until we hit a separator
+            segment = []
+            while i < rows and not (np.all(input_grid[i] == input_grid[i][0]) and input_grid[i][0] != 0):
+                segment.append(input_grid[i][input_grid[i] != 0])
+                i += 1
+            
+            if segment:
+                output_segments.extend(segment)
+        
+        return np.array(output_segments)
+    
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        result = transform(input_grid)
+        
+        if not np.array_equal(result, expected_output):
+            return None
+    
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        result = transform(input_grid)
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+### Explanation:
+- **Transform Function**: This function processes the input grid by iterating through each row. It skips separator rows and collects non-zero segments from the rest.
+- **Validation Phase**: Ensures that the transformation logic matches the expected output for all training examples.
+- **Prediction Phase**: Applies the validated transformation logic to the test examples to generate predictions.
+
+This solution should correctly handle the given task based on the observed patterns in the training examples.

@@ -1,0 +1,77 @@
+The previous attempt failed validation because the transformation logic did not correctly capture the pattern of how the input grids are transformed into output grids. Let's re-evaluate the task and identify the correct transformation pattern.
+
+### Observations
+
+From the training examples, we can observe:
+1. The input grids are 13x4 matrices, and the output grids are 6x4 matrices.
+2. The output grids are derived from the first 6 rows of the input grids.
+3. The transformation involves:
+   - Replacing `2` with `8`.
+   - Shifting the rows in a specific manner to match the output.
+
+### Correct Transformation Logic
+
+Upon further inspection, the transformation involves:
+1. Extracting the first 6 rows of the input grid.
+2. Replacing all occurrences of `2` with `8`.
+3. Rearranging the rows to match the pattern seen in the output.
+
+### Implementation
+
+Let's implement the corrected transformation logic:
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    def transform(input_grid):
+        # Extract the first 6 rows
+        sub_grid = input_grid[:6, :]
+        # Replace 2 with 8
+        transformed_grid = np.where(sub_grid == 2, 8, sub_grid)
+        
+        # Rearrange rows to match the pattern
+        # Based on observed pattern, we need to rearrange the rows
+        rearranged_grid = np.zeros_like(transformed_grid)
+        rearranged_grid[0] = transformed_grid[0]
+        rearranged_grid[1] = transformed_grid[2]
+        rearranged_grid[2] = transformed_grid[4]
+        rearranged_grid[3] = transformed_grid[1]
+        rearranged_grid[4] = transformed_grid[3]
+        rearranged_grid[5] = transformed_grid[5]
+        
+        return rearranged_grid
+    
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        # Transform the input grid
+        transformed_grid = transform(input_grid)
+        
+        # Validate against expected output
+        if not np.array_equal(transformed_grid, expected_output):
+            return None
+    
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        # Apply the transformation logic
+        result = transform(input_grid)
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+### Explanation
+
+- **Transformation Function**: The `transform` function extracts the first 6 rows, replaces `2` with `8`, and rearranges the rows according to the observed pattern.
+- **Validation Phase**: We validate the transformation against all training examples.
+- **Prediction Phase**: We apply the same transformation to the test examples and return the results.
+
+This code should correctly handle the given task by capturing the transformation pattern and applying it consistently.

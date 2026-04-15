@@ -1,0 +1,68 @@
+To solve this ARC task, let's carefully analyze the transformation pattern between the input and output grids in the training examples. The task involves rearranging numbers in a specific manner. Let's identify the pattern:
+
+### Observations:
+1. **Row-wise Rotation**: Each row in the input grid is rotated such that the non-zero elements are shifted to the right, and the elements that move past the last column wrap around to the beginning of the row.
+2. **Row-specific Shifts**: The amount of shift varies by row, and it appears to be related to the row index.
+
+### Transformation Logic:
+- For each row, determine the number of non-zero elements.
+- Rotate these non-zero elements to the right by a specific amount.
+- The amount of shift seems to be related to the row index.
+
+### Implementation:
+Let's implement this transformation logic in a function that processes each grid according to these observations.
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    def transform(grid):
+        # Create a copy of the grid to transform
+        transformed_grid = np.zeros_like(grid)
+        
+        # Iterate over each row in the grid
+        for r in range(grid.shape[0]):
+            row = grid[r]
+            # Find non-zero elements in the row
+            non_zero_elements = row[row != 0]
+            # Determine the shift amount, which seems to be related to the row index
+            shift_amount = r % len(non_zero_elements) if len(non_zero_elements) > 0 else 0
+            # Rotate the non-zero elements
+            rotated_elements = np.roll(non_zero_elements, shift_amount)
+            # Place rotated elements back into the transformed grid
+            transformed_grid[r, :len(rotated_elements)] = rotated_elements
+        
+        return transformed_grid
+    
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        # Transform the input grid
+        result = transform(input_grid)
+        
+        # If transformation doesn't match expected_output, return None
+        if not np.array_equal(result, expected_output):
+            return None
+        
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        # Apply the same transformation logic
+        result = transform(input_grid)
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+### Explanation:
+- **Transform Function**: This function processes each row of the grid. It extracts non-zero elements, calculates the shift amount based on the row index, and then rotates these elements.
+- **Validation**: The function checks if the transformation matches the expected output for all training examples.
+- **Prediction**: If the validation is successful, the function applies the transformation to the test examples.
+
+This approach should correctly implement the observed pattern and pass the validation for the given training examples. If there are additional patterns or exceptions, further analysis would be required.

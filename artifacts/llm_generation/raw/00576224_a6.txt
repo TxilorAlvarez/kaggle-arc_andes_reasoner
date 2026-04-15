@@ -1,0 +1,73 @@
+Let's carefully analyze the transformation pattern from the input grid to the output grid. The task is to expand a 2x2 grid into a 6x6 grid by repeating and rearranging the rows and columns in a specific pattern.
+
+### Observed Pattern:
+1. **Row Expansion**:
+   - The output grid is created by repeating each row of the input grid three times, but alternating between the first and second row.
+   - The order is: first row, second row, first row, second row, first row, second row.
+
+2. **Column Expansion**:
+   - Within each row, the columns are repeated three times, alternating between the first and second column.
+   - The order is: first column, second column, first column, second column, first column, second column.
+
+### Correct Approach:
+To achieve this, we need to:
+- Construct the output grid by specifying the order of rows and columns based on the observed pattern.
+
+Here's the corrected code:
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    def transform(input_grid):
+        # Create a 6x6 grid
+        output_grid = np.zeros((6, 6), dtype=int)
+        
+        # Fill the output grid based on the pattern
+        # Row pattern: 0, 1, 0, 1, 0, 1
+        # Column pattern: 0, 1, 0, 1, 0, 1
+        output_grid[0::2, 0::2] = input_grid[0, 0]
+        output_grid[0::2, 1::2] = input_grid[0, 1]
+        output_grid[1::2, 0::2] = input_grid[1, 0]
+        output_grid[1::2, 1::2] = input_grid[1, 1]
+        
+        # Swap every other row starting from the second
+        output_grid[2::4] = output_grid[2::4][:, ::-1]
+        output_grid[3::4] = output_grid[3::4][:, ::-1]
+        
+        return output_grid
+
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        # Transform the input grid
+        result = transform(input_grid)
+        
+        # Check if the transformation matches the expected output
+        if not np.array_equal(result, expected_output):
+            return None
+        
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        
+        # Apply the transformation
+        result = transform(input_grid)
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+### Explanation:
+- **Grid Construction**: We create a 6x6 grid and fill it using the observed pattern. The pattern involves alternating rows and columns from the input grid.
+- **Row and Column Swapping**: To achieve the correct pattern, we swap the columns in every other row starting from the second row.
+- **Validation**: We ensure that the constructed grid matches the expected output for all training examples.
+- **Prediction**: We apply the same logic to the test examples to generate the predicted outputs.
+
+This approach should correctly transform the input grids according to the pattern observed in the training examples.

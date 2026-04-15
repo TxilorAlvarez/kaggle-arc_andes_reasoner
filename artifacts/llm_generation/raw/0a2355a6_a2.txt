@@ -1,0 +1,69 @@
+To solve the given ARC task using only numpy, we need to identify connected components of the number `8` in the input grid and map each distinct component to a unique color in the output grid. Since we cannot use external libraries like `scipy`, we will implement a custom function to find connected components using a flood fill algorithm.
+
+Here's the revised solution:
+
+```python
+import numpy as np
+
+def flood_fill(grid, x, y, label, visited):
+    """Perform flood fill to label connected components."""
+    stack = [(x, y)]
+    while stack:
+        cx, cy = stack.pop()
+        if (0 <= cx < grid.shape[0] and 0 <= cy < grid.shape[1] and
+            grid[cx, cy] == 8 and not visited[cx, cy]):
+            visited[cx, cy] = True
+            grid[cx, cy] = label
+            # Add neighbors to stack
+            stack.extend([(cx-1, cy), (cx+1, cy), (cx, cy-1), (cx, cy+1)])
+
+def label_connected_components(input_grid):
+    """Label connected components of 8s in the grid."""
+    visited = np.zeros_like(input_grid, dtype=bool)
+    label = 1
+    output_grid = np.zeros_like(input_grid)
+    
+    for x in range(input_grid.shape[0]):
+        for y in range(input_grid.shape[1]):
+            if input_grid[x, y] == 8 and not visited[x, y]:
+                flood_fill(output_grid, x, y, label, visited)
+                label += 1
+    
+    return output_grid
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        # Label connected components
+        output_grid = label_connected_components(input_grid)
+        
+        # If transformation doesn't match expected_output, return None
+        if not np.array_equal(output_grid, expected_output):
+            return None
+    
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        
+        # Apply same transformation logic
+        result = label_connected_components(input_grid)
+        
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+### Explanation:
+- **Flood Fill Algorithm**: We use a stack-based flood fill algorithm to label connected components of `8`s. This algorithm iteratively visits each cell connected to a starting cell `(x, y)` and labels them with a unique number.
+- **Labeling**: Each connected component found by the flood fill is assigned a unique label starting from `1`.
+- **Validation**: We ensure that the transformation of each training example matches the expected output.
+- **Prediction**: The same logic is applied to the test examples to generate predictions.
+
+This solution should work for the given task using only numpy, adhering to the constraints provided.

@@ -1,0 +1,83 @@
+To solve this ARC task, we need to identify the transformation rule that converts each input grid to its corresponding output grid. Let's break down the problem step by step:
+
+1. **Identify Patterns in the Input and Output:**
+   - In the given examples, the input grids have a border of `2`s forming a rectangular shape.
+   - Inside this border, the grid is filled with `0`s or other patterns.
+   - The output grids replace these `0`s (or other patterns) with a specific number, creating a filled rectangle inside the border.
+
+2. **Determine the Transformation Rule:**
+   - The border of `2`s remains unchanged.
+   - The inner rectangle (bounded by `2`s) is filled with a new number:
+     - In the first example, the inner rectangle is filled with `3`s.
+     - In the second example, the inner rectangle is filled with `4`s.
+   - The number used to fill the inner rectangle seems to be determined by the training example and is consistent within each example.
+
+3. **Implementation Strategy:**
+   - Identify the bounding box of the `2`s to determine the inner rectangle.
+   - Replace the elements inside this bounding box with the appropriate number for each example.
+
+4. **Generalize for Test Cases:**
+   - The task is to apply this transformation to test cases, which may have different grid sizes and patterns.
+
+Let's implement the solution using these observations:
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+
+    def transform_grid(grid, fill_value):
+        grid = np.array(grid)
+        # Find the bounding box of the `2`s
+        rows, cols = grid.shape
+        top, bottom, left, right = None, None, None, None
+        
+        for r in range(rows):
+            if 2 in grid[r]:
+                if top is None:
+                    top = r
+                bottom = r
+        
+        for c in range(cols):
+            if 2 in grid[:, c]:
+                if left is None:
+                    left = c
+                right = c
+        
+        # Fill the inner rectangle
+        result = grid.copy()
+        result[top+1:bottom, left+1:right] = fill_value
+        return result
+
+    # Validate against training examples
+    for ex in train:
+        inp = np.array(ex["input"])
+        expected = np.array(ex["output"])
+        
+        # Determine the fill value from the expected output
+        unique_values = np.unique(expected)
+        fill_value = unique_values[(unique_values != 0) & (unique_values != 2)][0]
+        
+        result = transform_grid(inp, fill_value)
+        if not np.array_equal(result, expected):
+            return None
+
+    # Apply to test cases
+    predictions = []
+    for ex in test:
+        inp = np.array(ex["input"])
+        
+        # Use the fill value from the first training example (assuming consistency)
+        first_train_output = np.array(train[0]["output"])
+        unique_values = np.unique(first_train_output)
+        fill_value = unique_values[(unique_values != 0) & (unique_values != 2)][0]
+        
+        result = transform_grid(inp, fill_value)
+        predictions.append(result.tolist())
+
+    return predictions
+```
+
+This function should correctly transform the input grids based on the observed pattern and apply the transformation to the test cases. The fill value is determined from the first training example, assuming it is consistent across the task.

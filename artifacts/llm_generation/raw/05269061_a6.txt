@@ -1,0 +1,67 @@
+The problem with the previous attempts was in the extraction of the diagonal pattern. The pattern should be extracted from the first non-zero diagonal sequence in the grid, starting from the bottom-left corner and moving diagonally upwards. However, the logic for extracting this pattern was incorrect.
+
+Let's correct the logic for extracting the diagonal pattern and ensure that it matches the expected output for all training examples.
+
+### Corrected Implementation:
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    def extract_diagonal_pattern(grid):
+        n = len(grid)
+        m = len(grid[0])
+        pattern = []
+        
+        # Start from the bottom-left corner and move diagonally upwards
+        for i in range(n):
+            if grid[n-1-i][i] != 0:
+                pattern.append(grid[n-1-i][i])
+        
+        # If no pattern is found, return an empty list
+        return pattern
+
+    def apply_pattern(grid, pattern):
+        if not pattern:
+            return grid  # If pattern is empty, return the grid unchanged
+        
+        n = len(grid)
+        m = len(grid[0])
+        pattern_length = len(pattern)
+        result = np.zeros((n, m), dtype=int)
+        for i in range(n):
+            for j in range(m):
+                result[i][j] = pattern[(i + j) % pattern_length]
+        return result
+
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        pattern = extract_diagonal_pattern(input_grid)
+        result = apply_pattern(input_grid, pattern)
+        
+        if not np.array_equal(result, expected_output):
+            return None
+    
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        pattern = extract_diagonal_pattern(input_grid)
+        result = apply_pattern(input_grid, pattern)
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+### Explanation:
+- **extract_diagonal_pattern**: This function attempts to extract the diagonal pattern starting from the bottom-left corner of the grid and moving diagonally upwards. It collects non-zero elements to form the pattern.
+- **apply_pattern**: This function applies the identified pattern cyclically across the grid. If the pattern is empty, it returns the grid unchanged.
+- **Validation and Prediction**: The logic ensures that the transformation matches the expected output for all training examples before applying it to the test examples.
+
+This implementation should now correctly solve the task by extracting and repeating the correct diagonal pattern.

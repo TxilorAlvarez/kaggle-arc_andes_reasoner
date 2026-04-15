@@ -1,0 +1,681 @@
+[
+  {
+    "task_id": "00576224",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00576224",
+    "attempt": 2,
+    "success": true,
+    "message": "OK",
+    "solver_path": "/home/jared/Documents/arc_andes_reasoner/src/solvers/llm_generated/00576224.py"
+  },
+  {
+    "task_id": "007bbfb7",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "007bbfb7",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "007bbfb7",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "007bbfb7",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "007bbfb7",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "009d5c81",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "009d5c81",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "009d5c81",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "009d5c81",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "009d5c81",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00d62c1b",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00d62c1b",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00d62c1b",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00d62c1b",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00d62c1b",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00dbd492",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00dbd492",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00dbd492",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00dbd492",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "00dbd492",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "017c7c7b",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "017c7c7b",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "017c7c7b",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "017c7c7b",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "017c7c7b",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "025d127b",
+    "attempt": 1,
+    "success": false,
+    "message": "Runtime error: IndexError: index 9 is out of bounds for axis 1 with size 9\n  File \"<string>\", line 22, in solve_task\n  File \"<string>\", line 15, in shift_right\nIndexError: index 9 is out of bounds for axis 1 with size 9\n",
+    "solver_path": null
+  },
+  {
+    "task_id": "025d127b",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "025d127b",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "025d127b",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "025d127b",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "03560426",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "03560426",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "03560426",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "03560426",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "03560426",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "045e512c",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "045e512c",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "045e512c",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "045e512c",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "045e512c",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0520fde7",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0520fde7",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0520fde7",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0520fde7",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0520fde7",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05269061",
+    "attempt": 1,
+    "success": false,
+    "message": "Runtime error: ZeroDivisionError: integer modulo by zero\n  File \"<string>\", line 28, in solve_task\n  File \"<string>\", line 20, in transform_grid\nZeroDivisionError: integer modulo by zero\n",
+    "solver_path": null
+  },
+  {
+    "task_id": "05269061",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05269061",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05269061",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05269061",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05a7bcf2",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05a7bcf2",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05a7bcf2",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05a7bcf2",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05a7bcf2",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05f2a901",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05f2a901",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05f2a901",
+    "attempt": 3,
+    "success": false,
+    "message": "Train 0: 18/90 pixels wrong (20% error). Grid shape (9, 10)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05f2a901",
+    "attempt": 4,
+    "success": false,
+    "message": "Train 0: 18/90 pixels wrong (20% error). Grid shape (9, 10)",
+    "solver_path": null
+  },
+  {
+    "task_id": "05f2a901",
+    "attempt": 5,
+    "success": false,
+    "message": "Train 0: 18/90 pixels wrong (20% error). Grid shape (9, 10)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0607ce86",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0607ce86",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0607ce86",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0607ce86",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0607ce86",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0692e18c",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0692e18c",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0692e18c",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0692e18c",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0692e18c",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "06df4c85",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "06df4c85",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "06df4c85",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "06df4c85",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "06df4c85",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "070dd51e",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "070dd51e",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "070dd51e",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "070dd51e",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "070dd51e",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "08ed6ac7",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "08ed6ac7",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "08ed6ac7",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "08ed6ac7",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "08ed6ac7",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "09629e4f",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "09629e4f",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "09629e4f",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "09629e4f",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "09629e4f",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0962bcdd",
+    "attempt": 1,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0962bcdd",
+    "attempt": 2,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0962bcdd",
+    "attempt": 3,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0962bcdd",
+    "attempt": 4,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  },
+  {
+    "task_id": "0962bcdd",
+    "attempt": 5,
+    "success": false,
+    "message": "Solver returned None (failed its own validation)",
+    "solver_path": null
+  }
+]

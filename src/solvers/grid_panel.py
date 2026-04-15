@@ -181,7 +181,7 @@ def _detect_panels(grid: List[List[int]]) -> Optional[Dict[str, Any]]:
 
         if actual_seps:
             panels = _split_by_cols(grid, actual_seps)
-            if len(panels) >= 2 and _panels_same_shape(panels):
+            if len(panels) >= 2:
                 return {
                     "direction": "vertical",
                     "panels": panels,

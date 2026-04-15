@@ -1,0 +1,69 @@
+To solve this ARC task, let's carefully analyze the transformation pattern between the input and output grids in the training examples. The task involves rearranging numbers in a specific manner. Let's identify the pattern:
+
+### Observations:
+1. **Row-wise Rearrangement**: Each row in the input grid is transformed such that the non-zero elements are rearranged or shifted in a specific pattern.
+2. **Pattern Recognition**: The transformation involves moving non-zero elements within each row, but not simply rotating them. Instead, it appears to involve a more complex rearrangement.
+
+### Transformation Logic:
+- For each row, identify the non-zero elements.
+- Rearrange these non-zero elements according to a specific pattern observed in the training examples.
+- The pattern involves shifting elements to specific positions, not just rotating them.
+
+### Implementation:
+Let's implement this transformation logic in a function that processes each grid according to these observations.
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    def transform(grid):
+        # Create a copy of the grid to transform
+        transformed_grid = np.zeros_like(grid)
+        
+        # Iterate over each row in the grid
+        for r in range(grid.shape[0]):
+            row = grid[r]
+            # Find non-zero elements in the row
+            non_zero_elements = row[row != 0]
+            # Rearrange the non-zero elements according to the observed pattern
+            if len(non_zero_elements) > 0:
+                # The pattern seems to involve shifting elements to the right by one position
+                # and wrapping around the last element to the start
+                shifted_elements = np.roll(non_zero_elements, 1)
+                # Place shifted elements back into the transformed grid
+                transformed_grid[r, :len(shifted_elements)] = shifted_elements
+        
+        return transformed_grid
+    
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        # Transform the input grid
+        result = transform(input_grid)
+        
+        # If transformation doesn't match expected_output, return None
+        if not np.array_equal(result, expected_output):
+            return None
+        
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        # Apply the same transformation logic
+        result = transform(input_grid)
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+### Explanation:
+- **Transform Function**: This function processes each row of the grid. It extracts non-zero elements and rearranges them according to the observed pattern, which involves shifting elements to the right by one position.
+- **Validation**: The function checks if the transformation matches the expected output for all training examples.
+- **Prediction**: If the validation is successful, the function applies the transformation to the test examples.
+
+This approach should correctly implement the observed pattern and pass the validation for the given training examples. If there are additional patterns or exceptions, further analysis would be required.

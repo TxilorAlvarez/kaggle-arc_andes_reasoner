@@ -1,0 +1,71 @@
+To solve this task, we need to identify the transformation pattern from the given training examples. By examining the examples, we can deduce that the transformation involves creating a new grid by mirroring and repeating parts of the input grid.
+
+### Observations:
+1. The input grid is transformed into an output grid that is larger in size.
+2. The output grid is constructed by mirroring and repeating sections of the input grid.
+3. Specifically, the transformation involves:
+   - Mirroring the input grid horizontally and vertically.
+   - Arranging these mirrored sections in a specific pattern to form the output grid.
+
+### Transformation Logic:
+Given an input grid of size `m x n`, the output grid is constructed as follows:
+- The output grid will have dimensions `2m x 2n`.
+- The top-left quadrant of the output grid is the input grid mirrored vertically.
+- The top-right quadrant is the input grid.
+- The bottom-left quadrant is the input grid mirrored horizontally.
+- The bottom-right quadrant is the input grid mirrored both horizontally and vertically.
+
+This pattern is consistent across all the training examples provided.
+
+### Implementation:
+We'll implement this transformation logic in the `solve_task` function, ensuring it validates against all training examples and applies the same logic to the test cases.
+
+```python
+import numpy as np
+
+def solve_task(task: dict):
+    train = task.get("train", [])
+    test = task.get("test", [])
+    
+    def transform(input_grid):
+        # Convert the input grid to a numpy array
+        input_grid = np.array(input_grid)
+        m, n = input_grid.shape
+        
+        # Create the quadrants
+        top_left = np.flipud(input_grid)  # Mirror vertically
+        top_right = input_grid
+        bottom_left = np.fliplr(input_grid)  # Mirror horizontally
+        bottom_right = np.flipud(np.fliplr(input_grid))  # Mirror both
+        
+        # Construct the output grid
+        top = np.hstack((top_left, top_right))
+        bottom = np.hstack((bottom_left, bottom_right))
+        output_grid = np.vstack((top, bottom))
+        
+        return output_grid
+    
+    # 1. VALIDATION PHASE
+    for ex in train:
+        input_grid = np.array(ex["input"])
+        expected_output = np.array(ex["output"])
+        
+        # Apply the transformation
+        result = transform(input_grid)
+        
+        # If transformation doesn't match expected_output, return None
+        if not np.array_equal(result, expected_output):
+            return None
+        
+    # 2. PREDICTION PHASE
+    predictions = []
+    for ex in test:
+        input_grid = np.array(ex["input"])
+        # Apply the same transformation logic
+        result = transform(input_grid)
+        predictions.append(result.tolist())
+    
+    return predictions
+```
+
+This function first validates the transformation logic against the training examples. If the transformation matches the expected outputs for all training examples, it proceeds to apply the same logic to the test inputs, generating the corresponding outputs. If any training example fails to match, the function returns `None`.
