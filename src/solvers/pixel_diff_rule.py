@@ -512,6 +512,444 @@ def _apply_outlier_replace_rule(grid, rule):
     return out
 
 
+
+# ================================================================
+# ESTRATEGIA 5: Symmetry-based fill
+# "fill 0s to complete horizontal/vertical/diagonal symmetry"
+# ================================================================
+
+def _find_symmetry_axis(grid):
+    """Detecta si el grid tiene casi-simetría horizontal o vertical."""
+    import copy
+    h, w = len(grid), len(grid[0])
+    
+    # Horizontal (flip top-bottom)
+    h_mismatches = 0
+    h_fillable = 0  # mismatches where one side is 0
+    for r in range(h // 2):
+        for c in range(w):
+            top = grid[r][c]
+            bot = grid[h - 1 - r][c]
+            if top != bot:
+                h_mismatches += 1
+                if top == 0 or bot == 0:
+                    h_fillable += 1
+    
+    # Vertical (flip left-right)
+    v_mismatches = 0
+    v_fillable = 0
+    for r in range(h):
+        for c in range(w // 2):
+            left = grid[r][c]
+            right = grid[r][w - 1 - c]
+            if left != right:
+                v_mismatches += 1
+                if left == 0 or right == 0:
+                    v_fillable += 1
+    
+    # Diagonal (transpose)
+    d_mismatches = 0
+    d_fillable = 0
+    if h == w:
+        for r in range(h):
+            for c in range(r + 1, w):
+                a = grid[r][c]
+                b = grid[c][r]
+                if a != b:
+                    d_mismatches += 1
+                    if a == 0 or b == 0:
+                        d_fillable += 1
+    
+    results = []
+    if h_mismatches > 0 and h_fillable == h_mismatches:
+        results.append(('horizontal', h_fillable))
+    if v_mismatches > 0 and v_fillable == v_mismatches:
+        results.append(('vertical', v_fillable))
+    if d_mismatches > 0 and d_fillable == d_mismatches:
+        results.append(('diagonal', d_fillable))
+    
+    return results
+
+
+def _apply_symmetry_fill(grid, axis):
+    h, w = len(grid), len(grid[0])
+    out = [row[:] for row in grid]
+    
+    if axis == 'horizontal':
+        for r in range(h // 2):
+            for c in range(w):
+                top = grid[r][c]
+                bot = grid[h - 1 - r][c]
+                if top == 0 and bot != 0:
+                    out[r][c] = bot
+                elif bot == 0 and top != 0:
+                    out[h - 1 - r][c] = top
+    elif axis == 'vertical':
+        for r in range(h):
+            for c in range(w // 2):
+                left = grid[r][c]
+                right = grid[r][w - 1 - c]
+                if left == 0 and right != 0:
+                    out[r][c] = right
+                elif right == 0 and left != 0:
+                    out[r][w - 1 - c] = left
+    elif axis == 'diagonal':
+        for r in range(h):
+            for c in range(r + 1, w):
+                a = grid[r][c]
+                b = grid[c][r]
+                if a == 0 and b != 0:
+                    out[r][c] = b
+                elif b == 0 and a != 0:
+                    out[c][r] = a
+    
+    return out
+
+
+def _try_symmetry_fill_rule(train):
+    """Intenta completar simetría rellenando 0s."""
+    for ex in train:
+        inp, out = ex['input'], ex['output']
+        if len(inp) != len(out) or len(inp[0]) != len(out[0]):
+            return None
+    
+    # Determinar qué ejes probar
+    axes = ['horizontal', 'vertical']
+    # Solo probar diagonal si todos los grids son cuadrados
+    if all(len(ex['input']) == len(ex['input'][0]) for ex in train):
+        axes.append('diagonal')
+    
+    for axis in axes:
+        all_match = True
+        for ex in train:
+            try:
+                predicted = _apply_symmetry_fill(ex['input'], axis)
+                if predicted != ex['output']:
+                    all_match = False
+                    break
+            except (IndexError, Exception):
+                all_match = False
+                break
+        if all_match:
+            return {'type': 'symmetry_fill', 'axis': axis}
+    
+    return None
+
+
+def _apply_symmetry_fill_from_rule(grid, rule):
+    return _apply_symmetry_fill(grid, rule['axis'])
+
+
+# ================================================================
+# ESTRATEGIA 6: Flood fill enclosed regions
+# "fill 0-regions that are completely enclosed by a non-zero color"
+# ================================================================
+
+def _flood_fill_at(grid, r, c, target, replacement):
+    """Flood fill in-place, returns set of filled positions."""
+    h, w = len(grid), len(grid[0])
+    if grid[r][c] != target:
+        return set()
+    stack = [(r, c)]
+    filled = set()
+    while stack:
+        cr, cc = stack.pop()
+        if cr < 0 or cr >= h or cc < 0 or cc >= w:
+            continue
+        if grid[cr][cc] != target:
+            continue
+        if (cr, cc) in filled:
+            continue
+        filled.add((cr, cc))
+        grid[cr][cc] = replacement
+        for dr, dc in [(-1,0),(1,0),(0,-1),(0,1)]:
+            stack.append((cr + dr, cc + dc))
+    return filled
+
+
+def _find_enclosed_regions(grid, bg=0):
+    """Find regions of bg color that don't touch the border."""
+    h, w = len(grid), len(grid[0])
+    # Mark all bg-connected-to-border as 'exterior'
+    work = [row[:] for row in grid]
+    MARKER = -999
+    
+    # Flood fill from all border bg cells
+    for r in range(h):
+        for c in range(w):
+            if (r == 0 or r == h-1 or c == 0 or c == w-1) and work[r][c] == bg:
+                _flood_fill_at(work, r, c, bg, MARKER)
+    
+    # Remaining bg cells are enclosed
+    regions = []
+    visited = [[False]*w for _ in range(h)]
+    for r in range(h):
+        for c in range(w):
+            if work[r][c] == bg and not visited[r][c]:
+                # BFS to find this region
+                region = []
+                stack = [(r, c)]
+                visited[r][c] = True
+                while stack:
+                    cr, cc = stack.pop()
+                    region.append((cr, cc))
+                    for dr, dc in [(-1,0),(1,0),(0,-1),(0,1)]:
+                        nr, nc = cr+dr, cc+dc
+                        if 0 <= nr < h and 0 <= nc < w and not visited[nr][nc] and work[nr][nc] == bg:
+                            visited[nr][nc] = True
+                            stack.append((nr, nc))
+                
+                # Find surrounding color
+                surround_colors = Counter()
+                for pr, pc in region:
+                    for dr, dc in [(-1,0),(1,0),(0,-1),(0,1)]:
+                        nr, nc = pr+dr, pc+dc
+                        if 0 <= nr < h and 0 <= nc < w and grid[nr][nc] != bg:
+                            surround_colors[grid[nr][nc]] += 1
+                
+                regions.append({
+                    'pixels': region,
+                    'surround_colors': dict(surround_colors),
+                })
+    
+    return regions
+
+
+def _try_fill_enclosed_rule(train):
+    """Fill enclosed 0-regions with a learned color."""
+    for ex in train:
+        if len(ex['input']) != len(ex['output']) or len(ex['input'][0]) != len(ex['output'][0]):
+            return None
+    
+    # Determine what fill color is used
+    fill_rules = []  # list of (surround_color -> fill_color) per example
+    
+    for ex in train:
+        inp, out = ex['input'], ex['output']
+        regions = _find_enclosed_regions(inp, bg=0)
+        
+        if not regions:
+            return None
+        
+        local_rules = {}
+        for region in regions:
+            # What color was used to fill this region in the output?
+            fill_colors = Counter()
+            for r, c in region['pixels']:
+                if out[r][c] != 0:
+                    fill_colors[out[r][c]] += 1
+            
+            if not fill_colors:
+                continue  # region stayed 0
+            
+            fill_color = fill_colors.most_common(1)[0][0]
+            
+            # What's the dominant surrounding color?
+            if region['surround_colors']:
+                surround = max(region['surround_colors'], key=region['surround_colors'].get)
+                local_rules[surround] = fill_color
+        
+        if not local_rules:
+            return None
+        fill_rules.append(local_rules)
+    
+    if not fill_rules:
+        return None
+    
+    # Check consistency: same surround→fill mapping across all examples
+    # Try: fill_color = surround_color (most common pattern)
+    use_surround = True
+    for rules in fill_rules:
+        for sc, fc in rules.items():
+            if sc != fc:
+                use_surround = False
+                break
+    
+    if use_surround:
+        return {'type': 'fill_enclosed', 'mode': 'use_surround_color'}
+    
+    # Try: single fixed fill color
+    all_fill_colors = set()
+    for rules in fill_rules:
+        all_fill_colors.update(rules.values())
+    
+    if len(all_fill_colors) == 1:
+        return {'type': 'fill_enclosed', 'mode': 'fixed_color', 'fill_color': list(all_fill_colors)[0]}
+    
+    # Try: fill based on surround mapping (learned)
+    global_map = {}
+    for rules in fill_rules:
+        for sc, fc in rules.items():
+            if sc in global_map and global_map[sc] != fc:
+                return None
+            global_map[sc] = fc
+    
+    if global_map:
+        return {'type': 'fill_enclosed', 'mode': 'surround_map', 'map': global_map}
+    
+    return None
+
+
+def _apply_fill_enclosed_rule(grid, rule):
+    out = [row[:] for row in grid]
+    regions = _find_enclosed_regions(grid, bg=0)
+    
+    mode = rule['mode']
+    
+    for region in regions:
+        if not region['surround_colors']:
+            continue
+        surround = max(region['surround_colors'], key=region['surround_colors'].get)
+        
+        if mode == 'use_surround_color':
+            fill = surround
+        elif mode == 'fixed_color':
+            fill = rule['fill_color']
+        elif mode == 'surround_map':
+            fill = rule['map'].get(surround)
+            if fill is None:
+                continue
+        else:
+            continue
+        
+        for r, c in region['pixels']:
+            out[r][c] = fill
+    
+    return out
+
+
+# ================================================================
+# ESTRATEGIA 7: Color replacement by frequency/uniqueness
+# "replace color that appears N times with another color"
+# ================================================================
+
+def _try_color_frequency_rule(train):
+    """
+    Detect rules like:
+    - unique color (appears once) -> changes to X
+    - minority color -> changes to majority neighbor
+    - specific color -> 0 (delete)
+    """
+    for ex in train:
+        if len(ex['input']) != len(ex['output']) or len(ex['input'][0]) != len(ex['output'][0]):
+            return None
+    
+    # Collect diff patterns
+    rules_per_example = []
+    
+    for ex in train:
+        inp, out = ex['input'], ex['output']
+        diffs = _extract_diffs(inp, out)
+        if not diffs:
+            return None
+        
+        # Color frequencies in input
+        freq = Counter()
+        for row in inp:
+            for v in row:
+                freq[v] += 1
+        
+        # Group diffs by from_color
+        from_groups = {}
+        for r, c, old, new in diffs:
+            if old not in from_groups:
+                from_groups[old] = {'to_colors': Counter(), 'count': 0, 'freq': freq.get(old, 0)}
+            from_groups[old]['to_colors'][new] += 1
+            from_groups[old]['count'] += 1
+        
+        # Check: does the from_color change COMPLETELY? (all instances change)
+        complete_changes = {}
+        for from_c, info in from_groups.items():
+            if info['count'] == info['freq'] and len(info['to_colors']) == 1:
+                to_c = list(info['to_colors'].keys())[0]
+                complete_changes[from_c] = to_c
+        
+        rules_per_example.append({
+            'from_groups': from_groups,
+            'complete_changes': complete_changes,
+            'freq': dict(freq),
+        })
+    
+    if not rules_per_example:
+        return None
+    
+    # Pattern 1: "delete minority color" (X -> 0, where X is least frequent non-zero)
+    all_delete_minority = True
+    for rpe in rules_per_example:
+        cc = rpe['complete_changes']
+        if not cc:
+            all_delete_minority = False
+            break
+        # Check: all changes are X->0
+        if not all(v == 0 for v in cc.values()):
+            all_delete_minority = False
+            break
+        # Check: the changed color is the least frequent non-zero
+        freq = rpe['freq']
+        non_zero_freq = {k: v for k, v in freq.items() if k != 0}
+        if non_zero_freq:
+            min_color = min(non_zero_freq, key=non_zero_freq.get)
+            changed_colors = set(cc.keys())
+            if changed_colors != {min_color}:
+                all_delete_minority = False
+                break
+    
+    if all_delete_minority:
+        return {'type': 'color_freq', 'mode': 'delete_minority'}
+    
+    # Pattern 2: "unique color -> most common neighbor"
+    all_unique_replace = True
+    for rpe in rules_per_example:
+        cc = rpe['complete_changes']
+        freq = rpe['freq']
+        if not cc:
+            all_unique_replace = False
+            break
+        for from_c in cc:
+            if freq.get(from_c, 0) != 1:
+                all_unique_replace = False
+                break
+        if not all_unique_replace:
+            break
+    
+    if all_unique_replace:
+        return {'type': 'color_freq', 'mode': 'replace_unique_with_neighbor'}
+    
+    return None
+
+
+def _apply_color_frequency_rule(grid, rule):
+    h, w = len(grid), len(grid[0])
+    out = [row[:] for row in grid]
+    mode = rule['mode']
+    
+    freq = Counter()
+    for row in grid:
+        for v in row:
+            freq[v] += 1
+    
+    if mode == 'delete_minority':
+        non_zero_freq = {k: v for k, v in freq.items() if k != 0}
+        if non_zero_freq:
+            min_color = min(non_zero_freq, key=non_zero_freq.get)
+            for r in range(h):
+                for c in range(w):
+                    if out[r][c] == min_color:
+                        out[r][c] = 0
+    
+    elif mode == 'replace_unique_with_neighbor':
+        unique_colors = {c for c, cnt in freq.items() if cnt == 1 and c != 0}
+        for r in range(h):
+            for c in range(w):
+                if grid[r][c] in unique_colors:
+                    nc = _get_neighbor_counts(grid, r, c, include_diag=True)
+                    candidates = {k: v for k, v in nc.items() if k != 0 and k != grid[r][c]}
+                    if candidates:
+                        out[r][c] = max(candidates, key=candidates.get)
+    
+    return out
+
+
 # ================================================================
 # MAIN SOLVER
 # ================================================================
@@ -549,6 +987,9 @@ def solve_pixel_diff_rule(task):
         ('neighbor_count', _try_neighbor_count_rule, _apply_neighbor_count_rule),
         ('enclosed', _try_enclosed_rule, _apply_enclosed_rule),
         ('outlier_replace', _try_outlier_replace_rule, _apply_outlier_replace_rule),
+        ('symmetry_fill', _try_symmetry_fill_rule, _apply_symmetry_fill_from_rule),
+        ('fill_enclosed', _try_fill_enclosed_rule, _apply_fill_enclosed_rule),
+        ('color_freq', _try_color_frequency_rule, _apply_color_frequency_rule),
     ]
     
     for name, try_fn, apply_fn in strategies:
