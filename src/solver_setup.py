@@ -220,6 +220,9 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     # OBJECT ENGINE
     # ============================================================
     _add_dynamic("src.solvers.object_engine", "solve_object_mapping_by_color_task")
+    _add_dynamic("src.solvers.object_relocator", "solve_object_relocator")
+    _add_dynamic("src.solvers.marker_extract", "solve_marker_extract")
+    _add_dynamic("src.solvers.diamond_center", "solve_diamond_center")
 
     # ============================================================
     # GRAPH TRANSLATION

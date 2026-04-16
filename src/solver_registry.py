@@ -847,6 +847,36 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.75,
         "composable": False,
     },
+    "solve_diamond_center": {
+        "families": ["color_contextual", "pattern", "outlier"],
+        "subfamilies": ["recolor_by_object_or_context"],
+        "mode": "dynamic",
+        "kind": "contextual_color",
+        "cost": 2,
+        "preserves_shape": True,
+        "priority_base": 0.85,
+        "composable": False,
+    },
+    "solve_marker_extract": {
+        "families": ["extraction", "compression", "object_relation", "outlier"],
+        "subfamilies": ["crop_or_compress", "single_pixel_outlier"],
+        "mode": "dynamic",
+        "kind": "extraction",
+        "cost": 3,
+        "preserves_shape": False,
+        "priority_base": 0.8,
+        "composable": False,
+    },
+    "solve_object_relocator": {
+        "families": ["compression", "object_relation", "projection"],
+        "subfamilies": ["object_rearrangement"],
+        "mode": "dynamic",
+        "kind": "construction",
+        "cost": 3,
+        "preserves_shape": True,
+        "priority_base": 0.95,
+        "composable": False,
+    },
 }
 
 
