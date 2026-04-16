@@ -847,6 +847,16 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.75,
         "composable": False,
     },
+    "solve_diagonal_extrapolate": {
+        "families": ["pattern", "projection", "color_contextual"],
+        "subfamilies": ["projection_lines"],
+        "mode": "dynamic",
+        "kind": "construction",
+        "cost": 2,
+        "preserves_shape": True,
+        "priority_base": 0.85,
+        "composable": False,
+    },
     "solve_diamond_center": {
         "families": ["color_contextual", "pattern", "outlier"],
         "subfamilies": ["recolor_by_object_or_context"],
