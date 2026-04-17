@@ -224,6 +224,11 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     _add_dynamic("src.solvers.marker_extract", "solve_marker_extract")
     _add_dynamic("src.solvers.diamond_center", "solve_diamond_center")
     _add_dynamic("src.solvers.diagonal_extrapolate", "solve_diagonal_extrapolate")
+    _add_dynamic("src.solvers.key_color_remove", "solve_key_color_remove")
+    _add_dynamic("src.solvers.arrow_opposite_first_non7", "solve_arrow_opposite_first_non7")
+    _add_dynamic("src.solvers.move_toward", "solve_move_toward")
+    _add_dynamic("src.solvers.arrow_opposite_first_non7", "solve_arrow_opposite_first_non7")
+    _add_dynamic("src.solvers.move_toward", "solve_move_toward")
 
     # ============================================================
     # GRAPH TRANSLATION

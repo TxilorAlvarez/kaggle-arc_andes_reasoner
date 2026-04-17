@@ -847,6 +847,38 @@ SOLVER_REGISTRY: Dict[str, Dict[str, Any]] = {
         "priority_base": 0.75,
         "composable": False,
     },
+        "solve_move_toward": {
+        "tags": ["movement", "directional", "pixel"],
+        "families": ["outlier", "directional", "pattern", "shape_preserving", "object_relation"],
+        "subfamilies": ["move_toward"],
+        "mode": "dynamic",
+        "uses_color": True,
+        "uses_shape": False,
+        "preserves_shape": True,
+        "priority_base": 0.95,
+        "composable": False
+    },
+    "solve_arrow_opposite_first_non7": {
+        "tags": ["directional", "marker", "opposite", "pixel_fix"],
+        "families": ["outlier", "directional", "marker", "mask", "shape_preserving", "pattern"],
+        "subfamilies": ["arrow_opposite_first_non7"],
+        "mode": "dynamic",
+        "uses_color": True,
+        "uses_shape": False,
+        "preserves_shape": True,
+        "priority_base": 0.99,
+        "composable": False
+    },
+    "solve_key_color_remove": {
+        "families": ["outlier", "color_contextual", "pattern"],
+        "subfamilies": ["single_pixel_outlier"],
+        "mode": "dynamic",
+        "kind": "contextual_color",
+        "cost": 2,
+        "preserves_shape": True,
+        "priority_base": 0.85,
+        "composable": False,
+    },
     "solve_diagonal_extrapolate": {
         "families": ["pattern", "projection", "color_contextual"],
         "subfamilies": ["projection_lines"],

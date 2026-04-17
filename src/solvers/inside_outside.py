@@ -220,3 +220,34 @@ def solve_inside_outside_recolor(task: dict) -> Optional[List[List[List[int]]]]:
         preds.append(out)
 
     return preds
+
+
+def _wrap_dynamic_io(fn):
+    """Wrap a solver that returns List[Grid] into dict format."""
+    def wrapped(task):
+        train = task.get("train", [])
+        train_preds = []
+        for i, ex in enumerate(train):
+            fake_task = dict(task)
+            fake_task["test"] = [{"input": ex["input"]}]
+            result = fn(fake_task)
+            if result is None or len(result) == 0:
+                return None
+            pred = result[0]
+            if pred != ex["output"]:
+                return None
+            train_preds.append(pred)
+        
+        result = fn(task)
+        if result is None:
+            return None
+        
+        return {
+            "train_predictions": train_preds,
+            "test_predictions": result,
+        }
+    wrapped.__name__ = fn.__name__
+    wrapped.__qualname__ = fn.__qualname__
+    return wrapped
+
+solve_inside_outside_recolor = _wrap_dynamic_io(solve_inside_outside_recolor)

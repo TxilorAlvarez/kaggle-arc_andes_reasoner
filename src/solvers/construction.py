@@ -437,3 +437,38 @@ def solve_gravity_up(grid_input) -> Optional[Grid]:
             result[i][c] = val
     
     return Grid(grid=result)
+
+
+
+def _wrap_dynamic(fn):
+    """Wrap a solver that returns List[Grid] into dict format."""
+    def wrapped(task):
+        # Validate on train: run solver with each train as test
+        train = task.get("train", [])
+        train_preds = []
+        for i, ex in enumerate(train):
+            fake_task = dict(task)
+            fake_task["test"] = [{"input": ex["input"]}]
+            result = fn(fake_task)
+            if result is None or len(result) == 0:
+                return None
+            pred = result[0]
+            if pred != ex["output"]:
+                return None
+            train_preds.append(pred)
+        
+        # Now run on actual test
+        result = fn(task)
+        if result is None:
+            return None
+        
+        return {
+            "train_predictions": train_preds,
+            "test_predictions": result,
+        }
+    wrapped.__name__ = fn.__name__
+    wrapped.__qualname__ = fn.__qualname__
+    return wrapped
+
+solve_pixel_outlier_task = _wrap_dynamic(solve_pixel_outlier_task)
+solve_diagonal_fill_task = _wrap_dynamic(solve_diagonal_fill_task)

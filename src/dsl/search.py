@@ -43,12 +43,12 @@ class SearchConfig:
 
     # FASE 13: Reduced timeouts — DSL was consuming 7.5s/task
     # DSL finds 99% of its solutions in first 1-2s
-    TIMEOUT_SEC = 1.2            # was 2.5
-    TIMEOUT_AGGRESSIVE = 2.0     # was 5.0
+    TIMEOUT_SEC = 3.0            # was 2.5
+    TIMEOUT_AGGRESSIVE = 5.0     # was 5.0
 
     PRUNING_ENABLED = True
     BACKTRACK_TRANSFORMS = True
-    MAX_BACKTRACK_DEPTH = 2
+    MAX_BACKTRACK_DEPTH = 3
 
     CACHE_ENABLED = True
 
@@ -1054,6 +1054,7 @@ def _apply_program(
 
 class BacktrackingSearch:
     TRANSFORMS = [
+        # Geometric (7)
         ("rot90", _rotate_90),
         ("rot180", _rotate_180),
         ("rot270", _rotate_270),
@@ -1061,6 +1062,17 @@ class BacktrackingSearch:
         ("flip_v", _flip_vertical),
         ("transpose", _transpose),
         ("crop_to_content", _crop_to_content),
+        # Gravity (4)
+        ("gravity_down", _gravity_down),
+        ("gravity_up", _gravity_up),
+        ("gravity_left", _gravity_left),
+        ("gravity_right", _gravity_right),
+        # Symmetry (3)
+        ("sym_h", _complete_horizontal_symmetry),
+        ("sym_v", _complete_vertical_symmetry),
+        ("sym_4fold", _complete_4fold_symmetry),
+        # Masks (1)
+        ("nonzero_mask", _nonzero_mask),
     ]
 
     @classmethod
