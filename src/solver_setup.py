@@ -231,6 +231,11 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     _add_dynamic("src.solvers.move_toward", "solve_move_toward")
 
     # ============================================================
+    # OBJECT DTR (Decompose-Transform-Recompose) - MEGA SOLVER
+    # ============================================================
+    _add_dynamic("src.solvers.object_dtr", "solve_object_dtr")
+
+    # ============================================================
     # GRAPH TRANSLATION
     # ============================================================
     _add_dynamic("src.solvers.graph_translation_solver", "solve_object_translation_graph")
