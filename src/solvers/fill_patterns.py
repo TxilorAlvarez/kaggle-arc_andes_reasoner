@@ -689,3 +689,58 @@ def solve_fill_patterns(task: dict) -> Optional[Grid]:
             continue
     
     return None
+
+
+
+
+def solve_fill_patterns_task(task: dict):
+    """
+    Ensemble-compatible wrapper.
+    Learns rule from train, applies to all train+test inputs.
+    Returns dict with train_predictions and test_predictions.
+    """
+    try:
+        strategies = [_strategy_flood_fill_advanced, _strategy_connect_lines, _strategy_fill_bbox, _strategy_extend_lines, _strategy_grow, _strategy_template_fill]
+        
+        # Find a strategy that works
+        solver_fn = None
+        for sfn in strategies:
+            try:
+                fn = sfn(task)
+                if fn is not None:
+                    solver_fn = fn
+                    break
+            except Exception:
+                continue
+        
+        if solver_fn is None:
+            return None
+        
+        # Apply to train inputs
+        train_preds = []
+        for pair in task.get("train", []):
+            try:
+                pred = solver_fn(pair["input"])
+                if pred is None:
+                    return None
+                train_preds.append(pred)
+            except Exception:
+                return None
+        
+        # Apply to test inputs
+        test_preds = []
+        for t in task.get("test", []):
+            try:
+                pred = solver_fn(t["input"])
+                if pred is None:
+                    return None
+                test_preds.append(pred)
+            except Exception:
+                return None
+        
+        return {
+            "train_predictions": train_preds,
+            "test_predictions": test_preds,
+        }
+    except Exception:
+        return None

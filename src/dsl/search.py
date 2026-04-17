@@ -43,12 +43,12 @@ class SearchConfig:
 
     # FASE 13: Reduced timeouts — DSL was consuming 7.5s/task
     # DSL finds 99% of its solutions in first 1-2s
-    TIMEOUT_SEC = 1.5            # was 2.5
-    TIMEOUT_AGGRESSIVE = 3.0     # was 5.0
+    TIMEOUT_SEC = 1.2            # was 2.5
+    TIMEOUT_AGGRESSIVE = 2.5     # was 5.0
 
     PRUNING_ENABLED = True
     BACKTRACK_TRANSFORMS = True
-    MAX_BACKTRACK_DEPTH = 3
+    MAX_BACKTRACK_DEPTH = 2
 
     CACHE_ENABLED = True
 

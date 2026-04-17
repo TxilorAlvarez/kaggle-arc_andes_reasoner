@@ -9,6 +9,9 @@ Fase 13: Added 6 new contextual_color solvers.
 
 from typing import Dict, List, Callable
 from src.run_config import RunConfig
+from src.solvers.tiling_compression import (
+    solve_repeating_tile_compression,
+    solve_repeating_tile_expansion )
 
 def _dedupe_preserve_order(funcs: List) -> List:
     seen = set()
@@ -39,7 +42,8 @@ def _try_import(module_path: str, func_name: str, report: List[str]):
 
 def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     static_solvers: List[Callable] = []
-    dynamic_solvers: List[Callable] = []
+    dynamic_solvers: List[Callable] = [("solve_repeating_tile_compression", solve_repeating_tile_compression, "dynamic"),
+    ("solve_repeating_tile_expansion", solve_repeating_tile_expansion, "dynamic"),]
     report_lines: List[str] = []
 
     def _add_static(module: str, name: str):
@@ -55,7 +59,7 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     # ============================================================
     # BASE STATIC
     # ============================================================
-    _add_static("src.solvers.identity", "solve_grid_overlay_dynamic")
+    _add_static("src.solvers.identity", "identity_solver")
     _add_static("src.solvers.crop", "solve_crop")
     _add_static("src.solvers.symmetry", "solve_mirror_h")
     _add_static("src.solvers.symmetry", "solve_mirror_v")
@@ -74,7 +78,8 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     # LLM-GENERATED STATIC
     # ============================================================
     if config.allow_llm_generated_static:
-        pass  # LLM generated solvers removed
+        _add_static("src.solvers.llm_generated", "solve_alternating_tile")
+        _add_static("src.solvers.llm_generated", "solve_self_tiling")
 
     # ============================================================
     # CONSTRUCTION
@@ -111,13 +116,12 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     _add_dynamic("src.solvers.contextual_color", "solve_majority_color_fill_task")
     _add_dynamic("src.solvers.contextual_color", "solve_replace_color_pair_task")
     _add_dynamic("src.solvers.contextual_color", "solve_color_by_neighbor_count_task")
-    
-    # === NUEVO SOLVER (Fase A) ===
+    # ============================================================
+    # NUEVO SOLVER  (Fase) 13: Tiling compression/expansion
+    # ============================================================
     _add_dynamic("src.solvers.grid_panel", "solve_grid_panel_task")
     _add_dynamic("src.solvers.tiling_compression", "solve_repeating_tile_compression")
-    _add_dynamic("src.solvers.tiling_compression", "solve_repeating_tile_expansion")
-    _add_dynamic("src.solvers.pixel_diff_rule", "solve_pixel_diff_rule")
-
+    _add_dynamic("src.solvers.tiling_compression", "solve_repeating_tile_expansion") 
     # ============================================================
     # PATTERNS (megamódulo)
     # ============================================================
@@ -220,23 +224,6 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     # OBJECT ENGINE
     # ============================================================
     _add_dynamic("src.solvers.object_engine", "solve_object_mapping_by_color_task")
-    _add_dynamic("src.solvers.object_relocator", "solve_object_relocator")
-    _add_dynamic("src.solvers.marker_extract", "solve_marker_extract")
-    _add_dynamic("src.solvers.diamond_center", "solve_diamond_center")
-    _add_dynamic("src.solvers.diagonal_extrapolate", "solve_diagonal_extrapolate")
-    _add_dynamic("src.solvers.key_color_remove", "solve_key_color_remove")
-    _add_dynamic("src.solvers.arrow_opposite_first_non7", "solve_arrow_opposite_first_non7")
-    _add_dynamic("src.solvers.move_toward", "solve_move_toward")
-    _add_dynamic("src.solvers.arrow_opposite_first_non7", "solve_arrow_opposite_first_non7")
-    _add_dynamic("src.solvers.move_toward", "solve_move_toward")
-
-    # ============================================================
-    # OBJECT DTR (Decompose-Transform-Recompose) - MEGA SOLVER
-    # ============================================================
-    _add_dynamic("src.solvers.object_dtr", "solve_object_dtr")
-    _add_dynamic("src.solvers.object_dtr_v2", "solve_object_dtr_v2")
-    _add_dynamic("src.solvers.pattern_engine", "solve_pattern_engine")
-    _add_dynamic("src.solvers.fill_patterns", "solve_fill_patterns")
 
     # ============================================================
     # GRAPH TRANSLATION

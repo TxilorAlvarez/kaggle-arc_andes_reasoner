@@ -1250,3 +1250,58 @@ def solve_object_dtr(task: dict) -> Optional[Grid]:
             continue
     
     return None
+
+
+
+
+def solve_object_dtr_task(task: dict):
+    """
+    Ensemble-compatible wrapper.
+    Learns rule from train, applies to all train+test inputs.
+    Returns dict with train_predictions and test_predictions.
+    """
+    try:
+        strategies = [_strategy_global_color_remap, _strategy_cellwise_pattern, _strategy_same_grid_transform, _strategy_object_filter, _strategy_extract_object, _strategy_grid_panels]
+        
+        # Find a strategy that works
+        solver_fn = None
+        for sfn in strategies:
+            try:
+                fn = sfn(task)
+                if fn is not None:
+                    solver_fn = fn
+                    break
+            except Exception:
+                continue
+        
+        if solver_fn is None:
+            return None
+        
+        # Apply to train inputs
+        train_preds = []
+        for pair in task.get("train", []):
+            try:
+                pred = solver_fn(pair["input"])
+                if pred is None:
+                    return None
+                train_preds.append(pred)
+            except Exception:
+                return None
+        
+        # Apply to test inputs
+        test_preds = []
+        for t in task.get("test", []):
+            try:
+                pred = solver_fn(t["input"])
+                if pred is None:
+                    return None
+                test_preds.append(pred)
+            except Exception:
+                return None
+        
+        return {
+            "train_predictions": train_preds,
+            "test_predictions": test_preds,
+        }
+    except Exception:
+        return None
