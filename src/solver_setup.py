@@ -236,6 +236,7 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     _add_dynamic("src.solvers.object_dtr", "solve_object_dtr")
     _add_dynamic("src.solvers.object_dtr_v2", "solve_object_dtr_v2")
     _add_dynamic("src.solvers.pattern_engine", "solve_pattern_engine")
+    _add_dynamic("src.solvers.fill_patterns", "solve_fill_patterns")
 
     # ============================================================
     # GRAPH TRANSLATION
