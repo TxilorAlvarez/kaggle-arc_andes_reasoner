@@ -234,6 +234,7 @@ def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
     # OBJECT DTR (Decompose-Transform-Recompose) - MEGA SOLVER
     # ============================================================
     _add_dynamic("src.solvers.object_dtr", "solve_object_dtr")
+    _add_dynamic("src.solvers.object_dtr_v2", "solve_object_dtr_v2")
 
     # ============================================================
     # GRAPH TRANSLATION
