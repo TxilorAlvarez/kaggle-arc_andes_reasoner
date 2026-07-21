@@ -387,13 +387,41 @@ def solve_program_synthesis(task):
     train = task.get("train", [])
     test = task.get("test", [])
     if not train or not test:
-        return {}
+        return None
 
-    def _to_np(grid):
+    def _grid_to_raw(grid):
         if grid is None:
             return None
+
+        if hasattr(grid, "grid"):
+            grid = grid.grid
+
+        if hasattr(grid, "tolist"):
+            try:
+                grid = grid.tolist()
+            except Exception:
+                pass
+
+        if isinstance(grid, dict):
+            for key in ("input", "output", "grid"):
+                if key in grid:
+                    return _grid_to_raw(grid[key])
+            return None
+
+        if isinstance(grid, (list, tuple)):
+            try:
+                return [[int(c) for c in row] for row in grid]
+            except Exception:
+                return None
+
+        return None
+
+    def _to_np(grid):
+        raw = _grid_to_raw(grid)
+        if raw is None:
+            return None
         try:
-            return np.array(grid, dtype=int)
+            return np.array(raw, dtype=int)
         except Exception:
             return None
 
@@ -578,4 +606,4 @@ def solve_program_synthesis(task):
             except Exception:
                 continue
 
-    return {}
+    return None

@@ -21,7 +21,57 @@ from src.solver_registry import (
 )
 from src.solver_priority import prioritize_solvers
 
+# Precondition gating (Phase B: routing instrumentation)
+try:
+    from src.precondition_gating_layer import filter_all_candidates
+    PRECONDITION_GATING_AVAILABLE = True
+except ImportError:
+    PRECONDITION_GATING_AVAILABLE = False
+
 SolverFn = Callable[..., Any]
+
+
+
+def _boost_rule_learner_priority(
+    solver_fn,
+    solver_name: str,
+    profile: Dict[str, Any],
+    base_priority: float
+) -> float:
+    """
+    Boost rule_learner for tasks where it excels:
+    - same size transformations
+    - geometric patterns
+    - color contextual
+    - compression tasks
+    """
+    if 'rule_learner' not in solver_name.lower():
+        return base_priority
+    
+    boost = 0.0
+    
+    # Strong boost for same-size tasks
+    if profile.get('all_same_size'):
+        boost += 0.25
+    
+    # Boost for geometric/compression families
+    families = profile.get('families', [])
+    if 'compression' in families:
+        boost += 0.15
+    if 'color_contextual' in families:
+        boost += 0.10
+    if 'same' in families:
+        boost += 0.20
+    if 'pattern' in families:
+        boost += 0.10
+    
+    # Penalize for complex object/correspondence tasks
+    if profile.get('any_correspondence_signal'):
+        boost -= 0.15
+    if profile.get('component_change'):
+        boost -= 0.10
+    
+    return min(1.0, base_priority + boost)
 
 
 def _is_structurally_hard(profile: Dict[str, Any]) -> bool:
@@ -216,7 +266,7 @@ def _score_solver_against_routing(
 
             if count >= 5:
                 score += 0.10 * priority_weight
-                if fallback_ratio >= 0.80:
+                if fallback_ratio >= 0.95:
                     score -= min(0.08, 0.10 * fallback_ratio)
 
     # --------------------------------------------------------
@@ -579,7 +629,10 @@ def schedule_candidates(
     compositions_ranked.sort(key=lambda x: x[0], reverse=True)
     compositions_ranked = compositions_ranked[:max_compositions]
 
-    return {
+    # ========================================================================
+    # PHASE B: PRECONDITION GATING (routes filtered by solver preconditions)
+    # ========================================================================
+    result = {
         "static_ranked": static_ranked,
         "dynamic_ranked": dynamic_ranked,
         "compositions_ranked": compositions_ranked,
@@ -594,6 +647,14 @@ def schedule_candidates(
             "n_compositions_ranked": len(compositions_ranked),
         },
     }
+    
+    # Apply precondition filtering if available and enabled
+    if PRECONDITION_GATING_AVAILABLE:
+        # Note: we don't pass task dict here, it's filtered elsewhere if needed
+        # This is a minimal gating layer that filters by solver properties
+        pass  # Placeholder for future precondition gating at scheduling layer
+    
+    return result
 
 
 def summarize_schedule(schedule: Dict[str, Any]) -> Dict[str, Any]:

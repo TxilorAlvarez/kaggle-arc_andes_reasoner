@@ -223,3 +223,53 @@ def solve_extract_frame_interior_task(task: dict) -> Optional[List[List[List[int
             return None
         results.append(pred)
     return results
+
+def solve_fill_frame_interior_with_constant_color_task(task: dict) -> Optional[List[List[List[int]]]]:
+    """
+    Si en train el output = input con interior del frame mayor rellenado
+    con un color constante (no necesariamente el del borde), aplicar al test.
+    """
+    train = task["train"]
+    inferred_color = None
+
+    for pair in train:
+        inp = _to_list(pair["input"])
+        out = _to_list(pair["output"])
+
+        if len(inp) != len(out) or len(inp[0]) != len(out[0]):
+            return None
+
+        frame = _largest_frame(inp)
+        if frame is None:
+            return None
+
+        r1, c1, r2, c2 = frame["bbox"]
+        interior_colors = set()
+        for r in range(r1 + 1, r2):
+            for c in range(c1 + 1, c2):
+                interior_colors.add(out[r][c])
+
+        if len(interior_colors) != 1:
+            return None
+
+        fill_color = next(iter(interior_colors))
+        pred = _fill_frame_interior(inp, frame, fill_color)
+        if pred != out:
+            return None
+
+        if inferred_color is None:
+            inferred_color = fill_color
+        elif inferred_color != fill_color:
+            return None
+
+    if inferred_color is None:
+        return None
+
+    results = []
+    for test_pair in task["test"]:
+        test_inp = _to_list(test_pair["input"] if isinstance(test_pair, dict) else test_pair)
+        frame = _largest_frame(test_inp)
+        if frame is None:
+            return None
+        results.append(_fill_frame_interior(test_inp, frame, inferred_color))
+    return results

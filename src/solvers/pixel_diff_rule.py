@@ -107,6 +107,34 @@ def _extract_nochange(inp, out):
     return same
 
 
+def _raw(grid):
+    if grid is None:
+        return None
+
+    if hasattr(grid, "grid"):
+        grid = grid.grid
+
+    if hasattr(grid, "tolist"):
+        try:
+            grid = grid.tolist()
+        except Exception:
+            pass
+
+    if isinstance(grid, dict):
+        for key in ("input", "output", "grid"):
+            if key in grid:
+                return _raw(grid[key])
+        return None
+
+    if isinstance(grid, (list, tuple)):
+        try:
+            return [[int(c) for c in row] for row in grid]
+        except Exception:
+            return None
+
+    return None
+
+
 # ================================================================
 # ESTRATEGIA 1: Neighbor count rule
 # "pixel de color A con exactamente N vecinos de color B → cambia a C"
@@ -964,15 +992,30 @@ def solve_pixel_diff_rule(task):
     
     if not train or not test:
         return None
-    
-    # Verificar que todos los train tienen misma forma input/output
+
+    normalized_train = []
     for ex in train:
+        inp = _raw(ex.get('input'))
+        out = _raw(ex.get('output'))
+        if inp is None or out is None:
+            return None
+        normalized_train.append({'input': inp, 'output': out})
+
+    normalized_test = []
+    for ex in test:
+        inp = _raw(ex.get('input'))
+        if inp is None:
+            return None
+        normalized_test.append({'input': inp})
+
+    # Verificar que todos los train tienen misma forma input/output
+    for ex in normalized_train:
         inp, out = ex['input'], ex['output']
         if len(inp) != len(out) or len(inp[0]) != len(out[0]):
             return None
     
     # Verificar que hay pocas diferencias (< 20% de pixels)
-    for ex in train:
+    for ex in normalized_train:
         inp, out = ex['input'], ex['output']
         diffs = _extract_diffs(inp, out)
         if diffs is None:
@@ -993,13 +1036,13 @@ def solve_pixel_diff_rule(task):
     ]
     
     for name, try_fn, apply_fn in strategies:
-        rule = try_fn(train)
+        rule = try_fn(normalized_train)
         if rule is None:
             continue
         
         # Validar contra TODOS los train
         all_match = True
-        for ex in train:
+        for ex in normalized_train:
             inp, out = ex['input'], ex['output']
             predicted = apply_fn(inp, rule)
             if predicted != out:
@@ -1009,12 +1052,12 @@ def solve_pixel_diff_rule(task):
         if all_match:
             # Generar train_predictions (requerido por _build_hypothesis)
             train_preds = []
-            for ex in train:
+            for ex in normalized_train:
                 train_preds.append(apply_fn(ex['input'], rule))
             
             # Aplicar a test
             test_preds = []
-            for tex in test:
+            for tex in normalized_test:
                 pred = apply_fn(tex['input'], rule)
                 test_preds.append(pred)
             
@@ -1029,3 +1072,209 @@ def solve_pixel_diff_rule(task):
 
 def _apply_line_fill_from_rule(grid, rule):
     return _apply_line_fill(grid, rule['axis'])
+
+
+def _try_border_recolor_rule(train):
+    """Estrategia 8: Pixels en borde de objetos cambian de color."""
+    diffs = _extract_diffs(train)
+    if not diffs:
+        return None
+    
+    # Check if changed pixels are on borders
+    rules = []
+    for inp, out, diff_coords in diffs:
+        h, w = len(inp), len(inp[0])
+        
+        # For each changed pixel, check if it's on border
+        border_changes = []
+        for r, c in diff_coords:
+            color_in = inp[r][c]
+            color_out = out[r][c]
+            
+            # Check if it's on border of a region
+            is_border = False
+            for dr, dc in [(-1,0), (1,0), (0,-1), (0,1)]:
+                nr, nc = r + dr, c + dc
+                if 0 <= nr < h and 0 <= nc < w:
+                    if inp[nr][nc] != color_in:
+                        is_border = True
+                        break
+            
+            if is_border:
+                border_changes.append((color_in, color_out))
+        
+        if len(border_changes) > len(diff_coords) * 0.7:  # 70% are borders
+            # Learn color mapping
+            from collections import Counter
+            mapping = {}
+            for c_in, c_out in border_changes:
+                if c_in not in mapping:
+                    mapping[c_in] = c_out
+                elif mapping[c_in] != c_out:
+                    return None  # Inconsistent
+            
+            rules.append(("border_recolor", mapping))
+    
+    if not rules:
+        return None
+    
+    # Check consistency
+    base_rule = rules[0]
+    if not all(r == base_rule for r in rules):
+        return None
+    
+    return base_rule
+
+
+def _apply_border_recolor_rule(grid, rule):
+    """Apply border recolor rule."""
+    mode, mapping = rule
+    if mode != "border_recolor":
+        return None
+    
+    result = [row[:] for row in grid]
+    h, w = len(grid), len(grid[0])
+    
+    for r in range(h):
+        for c in range(w):
+            color = grid[r][c]
+            
+            # Check if on border
+            is_border = False
+            for dr, dc in [(-1,0), (1,0), (0,-1), (0,1)]:
+                nr, nc = r + dr, c + dc
+                if 0 <= nr < h and 0 <= nc < w:
+                    if grid[nr][nc] != color:
+                        is_border = True
+                        break
+            
+            if is_border and color in mapping:
+                result[r][c] = mapping[color]
+    
+    return result
+
+
+def _try_pattern_completion_rule(train):
+    """Estrategia 9: Completar patrón detectado en input."""
+    diffs = _extract_diffs(train)
+    if not diffs:
+        return None
+    
+    # Check if changes complete a repeating pattern
+    for inp, out, diff_coords in diffs:
+        h, w = len(inp), len(inp[0])
+        
+        # Look for 2x2 or 3x3 repeating tiles
+        for tile_size in [2, 3]:
+            if h % tile_size == 0 and w % tile_size == 0:
+                # Check if output is tiled version
+                tile_matches = True
+                base_tile = None
+                
+                for tr in range(0, h, tile_size):
+                    for tc in range(0, w, tile_size):
+                        tile = [out[tr+i][tc:tc+tile_size] for i in range(tile_size)]
+                        
+                        if base_tile is None:
+                            base_tile = tile
+                        elif tile != base_tile:
+                            tile_matches = False
+                            break
+                    if not tile_matches:
+                        break
+                
+                if tile_matches and base_tile:
+                    return ("pattern_tile", base_tile, tile_size)
+    
+    return None
+
+
+def _apply_pattern_completion_rule(grid, rule):
+    """Apply pattern completion rule."""
+    if not rule or rule[0] != "pattern_tile":
+        return None
+    
+    mode, base_tile, tile_size = rule
+    h, w = len(grid), len(grid[0])
+    
+    # Tile the grid
+    result = []
+    for r in range(h):
+        row = []
+        for c in range(w):
+            tr = r % tile_size
+            tc = c % tile_size
+            row.append(base_tile[tr][tc])
+        result.append(row)
+    
+    return result
+
+
+def _try_majority_fill_rule(train):
+    """Estrategia 10: Rellenar 0s con color mayoritario en vecindario 3x3."""
+    diffs = _extract_diffs(train)
+    if not diffs:
+        return None
+    
+    # Check if changes are 0→color based on majority neighbor
+    for inp, out, diff_coords in diffs:
+        h, w = len(inp), len(inp[0])
+        
+        all_zero_to_color = True
+        for r, c in diff_coords:
+            if inp[r][c] != 0:
+                all_zero_to_color = False
+                break
+            
+            # Get 3x3 neighborhood (excluding center)
+            neighbors = []
+            for dr in [-1, 0, 1]:
+                for dc in [-1, 0, 1]:
+                    if dr == 0 and dc == 0:
+                        continue
+                    nr, nc = r + dr, c + dc
+                    if 0 <= nr < h and 0 <= nc < w:
+                        neighbors.append(inp[nr][nc])
+            
+            # Check if output color is majority
+            from collections import Counter
+            if neighbors:
+                most_common = Counter(neighbors).most_common(1)[0][0]
+                if out[r][c] != most_common:
+                    all_zero_to_color = False
+                    break
+        
+        if not all_zero_to_color:
+            return None
+    
+    return ("majority_fill", None)
+
+
+def _apply_majority_fill_rule(grid, rule):
+    """Apply majority fill rule."""
+    if not rule or rule[0] != "majority_fill":
+        return None
+    
+    result = [row[:] for row in grid]
+    h, w = len(grid), len(grid[0])
+    
+    for r in range(h):
+        for c in range(w):
+            if grid[r][c] == 0:
+                # Get neighbors
+                neighbors = []
+                for dr in [-1, 0, 1]:
+                    for dc in [-1, 0, 1]:
+                        if dr == 0 and dc == 0:
+                            continue
+                        nr, nc = r + dr, c + dc
+                        if 0 <= nr < h and 0 <= nc < w:
+                            neighbors.append(grid[nr][nc])
+                
+                if neighbors:
+                    from collections import Counter
+                    most_common = Counter(neighbors).most_common(1)[0][0]
+                    if most_common != 0:  # Don't fill with 0
+                        result[r][c] = most_common
+    
+    return result

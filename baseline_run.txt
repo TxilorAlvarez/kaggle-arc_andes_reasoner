@@ -1,0 +1,26 @@
+
+✅ DSL AGRESIVO v2.0 disponible
+
+🧩 Solver inventory
+--------------------------------------------------------------------------------------------
+✅ DSL AGRESIVO v2.0 disponible
+📌 Total static unique: 0
+📌 Total dynamic unique: 0
+📌 Total solvers: 0
+  ✅ Base/static loaded so far: 17
+  📌 Final static unique: 56
+  📌 Final dynamic unique: 62
+
+🚀 ANDES REASONER - Connected Runner v6
+============================================================================================
+Mode: local_research
+Static solvers: 56
+Dynamic solvers: 62
+Scheduler caps: static=45, dynamic=70, compositions=25
+Routing enabled: True
+✅ Cargados 1000 tasks de data/train/arc-agi_training_challenges.json
+
+Loaded 1000 tasks
+Regression guard tracked tasks: 73
+Processing...
+  25/1000 | 17962.4ms/task | ETA: 17513.3s | success=25 | errors=0

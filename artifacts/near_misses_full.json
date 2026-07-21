@@ -1,0 +1,1356 @@
+{
+  "pixel_near": [
+    {
+      "task_id": "e88171ec",
+      "output_idx": 0,
+      "best_match": 0.9977324263038548,
+      "shape_match": true,
+      "pred_shape": "21x21",
+      "gt_shape": "21x21",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "18286ef8",
+      "output_idx": 0,
+      "best_match": 0.9916897506925207,
+      "shape_match": true,
+      "pred_shape": "19x19",
+      "gt_shape": "19x19",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "af726779",
+      "output_idx": 0,
+      "best_match": 0.9897435897435898,
+      "shape_match": true,
+      "pred_shape": "13x15",
+      "gt_shape": "13x15",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "c3fa4749",
+      "output_idx": 1,
+      "best_match": 0.9888888888888889,
+      "shape_match": true,
+      "pred_shape": "30x30",
+      "gt_shape": "30x30",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "37ce87bb",
+      "output_idx": 0,
+      "best_match": 0.9851851851851852,
+      "shape_match": true,
+      "pred_shape": "9x15",
+      "gt_shape": "9x15",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1d61978c",
+      "output_idx": 0,
+      "best_match": 0.98046875,
+      "shape_match": true,
+      "pred_shape": "16x16",
+      "gt_shape": "16x16",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "bb52a14b",
+      "output_idx": 0,
+      "best_match": 0.9793388429752066,
+      "shape_match": true,
+      "pred_shape": "22x22",
+      "gt_shape": "22x22",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "3d588dc9",
+      "output_idx": 0,
+      "best_match": 0.9765625,
+      "shape_match": true,
+      "pred_shape": "16x16",
+      "gt_shape": "16x16",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "11e1fe23",
+      "output_idx": 0,
+      "best_match": 0.9761904761904762,
+      "shape_match": true,
+      "pred_shape": "12x14",
+      "gt_shape": "12x14",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "4ff4c9da",
+      "output_idx": 0,
+      "best_match": 0.9753086419753086,
+      "shape_match": true,
+      "pred_shape": "27x27",
+      "gt_shape": "27x27",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "776ffc46",
+      "output_idx": 0,
+      "best_match": 0.975,
+      "shape_match": true,
+      "pred_shape": "20x20",
+      "gt_shape": "20x20",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "c3fa4749",
+      "output_idx": 0,
+      "best_match": 0.9744444444444444,
+      "shape_match": true,
+      "pred_shape": "30x30",
+      "gt_shape": "30x30",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "32597951",
+      "output_idx": 0,
+      "best_match": 0.972318339100346,
+      "shape_match": true,
+      "pred_shape": "17x17",
+      "gt_shape": "17x17",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "15113be4",
+      "output_idx": 0,
+      "best_match": 0.9716446124763705,
+      "shape_match": true,
+      "pred_shape": "23x23",
+      "gt_shape": "23x23",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "e048c9ed",
+      "output_idx": 0,
+      "best_match": 0.9666666666666667,
+      "shape_match": true,
+      "pred_shape": "10x12",
+      "gt_shape": "10x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "e9614598",
+      "output_idx": 1,
+      "best_match": 0.9652777777777778,
+      "shape_match": true,
+      "pred_shape": "12x12",
+      "gt_shape": "12x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "55059096",
+      "output_idx": 0,
+      "best_match": 0.9638009049773756,
+      "shape_match": true,
+      "pred_shape": "17x13",
+      "gt_shape": "17x13",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1a07d186",
+      "output_idx": 0,
+      "best_match": 0.9635627530364372,
+      "shape_match": true,
+      "pred_shape": "19x26",
+      "gt_shape": "19x26",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "42a15761",
+      "output_idx": 0,
+      "best_match": 0.9617224880382775,
+      "shape_match": true,
+      "pred_shape": "11x19",
+      "gt_shape": "11x19",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "54d82841",
+      "output_idx": 0,
+      "best_match": 0.961038961038961,
+      "shape_match": true,
+      "pred_shape": "7x11",
+      "gt_shape": "7x11",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "63613498",
+      "output_idx": 0,
+      "best_match": 0.96,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "941d9a10",
+      "output_idx": 0,
+      "best_match": 0.96,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "50846271",
+      "output_idx": 0,
+      "best_match": 0.9593301435406698,
+      "shape_match": true,
+      "pred_shape": "19x22",
+      "gt_shape": "19x22",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "e5c44e8f",
+      "output_idx": 0,
+      "best_match": 0.9586776859504132,
+      "shape_match": true,
+      "pred_shape": "11x11",
+      "gt_shape": "11x11",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "14754a24",
+      "output_idx": 0,
+      "best_match": 0.9584487534626038,
+      "shape_match": true,
+      "pred_shape": "19x19",
+      "gt_shape": "19x19",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "642248e4",
+      "output_idx": 0,
+      "best_match": 0.9583333333333334,
+      "shape_match": true,
+      "pred_shape": "16x18",
+      "gt_shape": "16x18",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "992798f6",
+      "output_idx": 0,
+      "best_match": 0.95703125,
+      "shape_match": true,
+      "pred_shape": "16x16",
+      "gt_shape": "16x16",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "50f325b5",
+      "output_idx": 0,
+      "best_match": 0.9558823529411765,
+      "shape_match": true,
+      "pred_shape": "16x17",
+      "gt_shape": "16x17",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "5b37cb25",
+      "output_idx": 0,
+      "best_match": 0.9555555555555556,
+      "shape_match": true,
+      "pred_shape": "30x30",
+      "gt_shape": "30x30",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "60a26a3e",
+      "output_idx": 0,
+      "best_match": 0.9555555555555556,
+      "shape_match": true,
+      "pred_shape": "9x15",
+      "gt_shape": "9x15",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "84f2aca1",
+      "output_idx": 0,
+      "best_match": 0.9551282051282052,
+      "shape_match": true,
+      "pred_shape": "13x12",
+      "gt_shape": "13x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "36fdfd69",
+      "output_idx": 0,
+      "best_match": 0.954248366013072,
+      "shape_match": true,
+      "pred_shape": "17x18",
+      "gt_shape": "17x18",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1a244afd",
+      "output_idx": 0,
+      "best_match": 0.953125,
+      "shape_match": true,
+      "pred_shape": "16x16",
+      "gt_shape": "16x16",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "cbded52d",
+      "output_idx": 0,
+      "best_match": 0.953125,
+      "shape_match": true,
+      "pred_shape": "8x8",
+      "gt_shape": "8x8",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "bcb3040b",
+      "output_idx": 0,
+      "best_match": 0.9506172839506173,
+      "shape_match": true,
+      "pred_shape": "18x18",
+      "gt_shape": "18x18",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "42a50994",
+      "output_idx": 0,
+      "best_match": 0.9495798319327731,
+      "shape_match": true,
+      "pred_shape": "17x14",
+      "gt_shape": "17x14",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "e4888269",
+      "output_idx": 0,
+      "best_match": 0.9488888888888889,
+      "shape_match": true,
+      "pred_shape": "30x30",
+      "gt_shape": "30x30",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "e681b708",
+      "output_idx": 0,
+      "best_match": 0.9482248520710059,
+      "shape_match": true,
+      "pred_shape": "26x26",
+      "gt_shape": "26x26",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "e73095fd",
+      "output_idx": 0,
+      "best_match": 0.9479166666666666,
+      "shape_match": true,
+      "pred_shape": "16x18",
+      "gt_shape": "16x18",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "b7955b3c",
+      "output_idx": 0,
+      "best_match": 0.9475524475524476,
+      "shape_match": true,
+      "pred_shape": "26x22",
+      "gt_shape": "26x22",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "af726779",
+      "output_idx": 2,
+      "best_match": 0.9458333333333333,
+      "shape_match": true,
+      "pred_shape": "10x24",
+      "gt_shape": "10x24",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "88a10436",
+      "output_idx": 0,
+      "best_match": 0.9454545454545454,
+      "shape_match": true,
+      "pred_shape": "10x11",
+      "gt_shape": "10x11",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "a834deea",
+      "output_idx": 0,
+      "best_match": 0.9453125,
+      "shape_match": true,
+      "pred_shape": "16x16",
+      "gt_shape": "16x16",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "67a423a3",
+      "output_idx": 0,
+      "best_match": 0.9444444444444444,
+      "shape_match": true,
+      "pred_shape": "12x12",
+      "gt_shape": "12x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "5af49b42",
+      "output_idx": 0,
+      "best_match": 0.9411764705882353,
+      "shape_match": true,
+      "pred_shape": "17x18",
+      "gt_shape": "17x18",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "fc10701f",
+      "output_idx": 0,
+      "best_match": 0.9408284023668639,
+      "shape_match": true,
+      "pred_shape": "26x26",
+      "gt_shape": "26x26",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "edcc2ff0",
+      "output_idx": 0,
+      "best_match": 0.94,
+      "shape_match": true,
+      "pred_shape": "20x10",
+      "gt_shape": "20x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "ba97ae07",
+      "output_idx": 0,
+      "best_match": 0.9393939393939394,
+      "shape_match": true,
+      "pred_shape": "11x6",
+      "gt_shape": "11x6",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "44d8ac46",
+      "output_idx": 0,
+      "best_match": 0.9375,
+      "shape_match": true,
+      "pred_shape": "12x12",
+      "gt_shape": "12x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "855e0971",
+      "output_idx": 0,
+      "best_match": 0.9372549019607843,
+      "shape_match": true,
+      "pred_shape": "17x15",
+      "gt_shape": "17x15",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "7e0986d6",
+      "output_idx": 0,
+      "best_match": 0.9362745098039216,
+      "shape_match": true,
+      "pred_shape": "12x17",
+      "gt_shape": "12x17",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "689c358e",
+      "output_idx": 0,
+      "best_match": 0.9338842975206612,
+      "shape_match": true,
+      "pred_shape": "11x11",
+      "gt_shape": "11x11",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "a416fc5b",
+      "output_idx": 0,
+      "best_match": 0.9338842975206612,
+      "shape_match": true,
+      "pred_shape": "11x11",
+      "gt_shape": "11x11",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "90f3ed37",
+      "output_idx": 0,
+      "best_match": 0.9333333333333333,
+      "shape_match": true,
+      "pred_shape": "15x10",
+      "gt_shape": "15x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "e2092e0c",
+      "output_idx": 0,
+      "best_match": 0.9333333333333333,
+      "shape_match": true,
+      "pred_shape": "15x15",
+      "gt_shape": "15x15",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "6cf79266",
+      "output_idx": 0,
+      "best_match": 0.9325,
+      "shape_match": true,
+      "pred_shape": "20x20",
+      "gt_shape": "20x20",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "a8d7556c",
+      "output_idx": 0,
+      "best_match": 0.9320987654320988,
+      "shape_match": true,
+      "pred_shape": "18x18",
+      "gt_shape": "18x18",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "508bd3b6",
+      "output_idx": 0,
+      "best_match": 0.9305555555555556,
+      "shape_match": true,
+      "pred_shape": "12x12",
+      "gt_shape": "12x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1f642eb9",
+      "output_idx": 0,
+      "best_match": 0.93,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "9772c176",
+      "output_idx": 0,
+      "best_match": 0.93,
+      "shape_match": true,
+      "pred_shape": "20x20",
+      "gt_shape": "20x20",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "aa300dc3",
+      "output_idx": 0,
+      "best_match": 0.93,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "ef135b50",
+      "output_idx": 0,
+      "best_match": 0.93,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "dc2e9a9d",
+      "output_idx": 0,
+      "best_match": 0.9285714285714286,
+      "shape_match": true,
+      "pred_shape": "28x29",
+      "gt_shape": "28x29",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "9caba7c3",
+      "output_idx": 0,
+      "best_match": 0.9279778393351801,
+      "shape_match": true,
+      "pred_shape": "19x19",
+      "gt_shape": "19x19",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "f3b10344",
+      "output_idx": 0,
+      "best_match": 0.9275862068965517,
+      "shape_match": true,
+      "pred_shape": "30x29",
+      "gt_shape": "30x29",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "c074846d",
+      "output_idx": 1,
+      "best_match": 0.9259259259259259,
+      "shape_match": true,
+      "pred_shape": "9x9",
+      "gt_shape": "9x9",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "212895b5",
+      "output_idx": 0,
+      "best_match": 0.9254658385093167,
+      "shape_match": true,
+      "pred_shape": "21x23",
+      "gt_shape": "21x23",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "484b58aa",
+      "output_idx": 0,
+      "best_match": 0.925089179548157,
+      "shape_match": true,
+      "pred_shape": "29x29",
+      "gt_shape": "29x29",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "79369cc6",
+      "output_idx": 0,
+      "best_match": 0.925,
+      "shape_match": true,
+      "pred_shape": "16x15",
+      "gt_shape": "16x15",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "b7955b3c",
+      "output_idx": 1,
+      "best_match": 0.9242424242424242,
+      "shape_match": true,
+      "pred_shape": "18x22",
+      "gt_shape": "18x22",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "a5f85a15",
+      "output_idx": 0,
+      "best_match": 0.9236111111111112,
+      "shape_match": true,
+      "pred_shape": "12x12",
+      "gt_shape": "12x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "3345333e",
+      "output_idx": 0,
+      "best_match": 0.921875,
+      "shape_match": true,
+      "pred_shape": "16x16",
+      "gt_shape": "16x16",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "bf89d739",
+      "output_idx": 0,
+      "best_match": 0.9201680672268907,
+      "shape_match": true,
+      "pred_shape": "14x17",
+      "gt_shape": "14x17",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "22233c11",
+      "output_idx": 0,
+      "best_match": 0.92,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "575b1a71",
+      "output_idx": 0,
+      "best_match": 0.92,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "d89b689b",
+      "output_idx": 0,
+      "best_match": 0.92,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "c074846d",
+      "output_idx": 0,
+      "best_match": 0.9191919191919192,
+      "shape_match": true,
+      "pred_shape": "9x11",
+      "gt_shape": "9x11",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1acc24af",
+      "output_idx": 0,
+      "best_match": 0.9166666666666666,
+      "shape_match": true,
+      "pred_shape": "12x12",
+      "gt_shape": "12x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "5ad8a7c0",
+      "output_idx": 0,
+      "best_match": 0.9166666666666666,
+      "shape_match": true,
+      "pred_shape": "4x6",
+      "gt_shape": "4x6",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "9f27f097",
+      "output_idx": 0,
+      "best_match": 0.9166666666666666,
+      "shape_match": true,
+      "pred_shape": "12x12",
+      "gt_shape": "12x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "d4a91cb9",
+      "output_idx": 0,
+      "best_match": 0.9166666666666666,
+      "shape_match": true,
+      "pred_shape": "12x13",
+      "gt_shape": "12x13",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "e9614598",
+      "output_idx": 0,
+      "best_match": 0.9166666666666666,
+      "shape_match": true,
+      "pred_shape": "10x6",
+      "gt_shape": "10x6",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1da012fc",
+      "output_idx": 0,
+      "best_match": 0.9157894736842105,
+      "shape_match": true,
+      "pred_shape": "19x25",
+      "gt_shape": "19x25",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "623ea044",
+      "output_idx": 0,
+      "best_match": 0.9134948096885813,
+      "shape_match": true,
+      "pred_shape": "17x17",
+      "gt_shape": "17x17",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "d304284e",
+      "output_idx": 0,
+      "best_match": 0.9114906832298136,
+      "shape_match": true,
+      "pred_shape": "23x28",
+      "gt_shape": "23x28",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "ea959feb",
+      "output_idx": 0,
+      "best_match": 0.9109090909090909,
+      "shape_match": true,
+      "pred_shape": "22x25",
+      "gt_shape": "22x25",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1b60fb0c",
+      "output_idx": 0,
+      "best_match": 0.91,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "2204b7a8",
+      "output_idx": 0,
+      "best_match": 0.91,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "f1bcbc2c",
+      "output_idx": 0,
+      "best_match": 0.91,
+      "shape_match": true,
+      "pred_shape": "10x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "4093f84a",
+      "output_idx": 0,
+      "best_match": 0.9081632653061225,
+      "shape_match": true,
+      "pred_shape": "14x14",
+      "gt_shape": "14x14",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "896d5239",
+      "output_idx": 0,
+      "best_match": 0.9074074074074074,
+      "shape_match": true,
+      "pred_shape": "15x18",
+      "gt_shape": "15x18",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "9473c6fb",
+      "output_idx": 0,
+      "best_match": 0.9074074074074074,
+      "shape_match": true,
+      "pred_shape": "9x12",
+      "gt_shape": "9x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "3eda0437",
+      "output_idx": 0,
+      "best_match": 0.90625,
+      "shape_match": true,
+      "pred_shape": "4x24",
+      "gt_shape": "4x24",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "913fb3ed",
+      "output_idx": 0,
+      "best_match": 0.90625,
+      "shape_match": true,
+      "pred_shape": "16x16",
+      "gt_shape": "16x16",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "bc93ec48",
+      "output_idx": 0,
+      "best_match": 0.90625,
+      "shape_match": true,
+      "pred_shape": "16x16",
+      "gt_shape": "16x16",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "4612dd53",
+      "output_idx": 0,
+      "best_match": 0.9053254437869822,
+      "shape_match": true,
+      "pred_shape": "13x13",
+      "gt_shape": "13x13",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "a2fd1cf0",
+      "output_idx": 0,
+      "best_match": 0.9047619047619048,
+      "shape_match": true,
+      "pred_shape": "12x14",
+      "gt_shape": "12x14",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "d90796e8",
+      "output_idx": 0,
+      "best_match": 0.9047619047619048,
+      "shape_match": true,
+      "pred_shape": "7x9",
+      "gt_shape": "7x9",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "d687bc17",
+      "output_idx": 0,
+      "best_match": 0.9033613445378151,
+      "shape_match": true,
+      "pred_shape": "14x17",
+      "gt_shape": "14x17",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "c0f76784",
+      "output_idx": 0,
+      "best_match": 0.9027777777777778,
+      "shape_match": true,
+      "pred_shape": "12x12",
+      "gt_shape": "12x12",
+      "best_attempt": "a1"
+    }
+  ],
+  "shape_mismatches": [
+    {
+      "task_id": "007bbfb7",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "3x3",
+      "gt_shape": "9x9",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "017c7c7b",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "6x3",
+      "gt_shape": "9x3",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "025d127b",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "5x9",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "03560426",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "4x9",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "045e512c",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "8x5",
+      "gt_shape": "21x21",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "0520fde7",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "3x7",
+      "gt_shape": "3x3",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "06df4c85",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "24x24",
+      "gt_shape": "26x26",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "070dd51e",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "18x16",
+      "gt_shape": "20x20",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "0962bcdd",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "8x9",
+      "gt_shape": "12x12",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "09c534e7",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "29x28",
+      "gt_shape": "30x30",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "0a1d4ef5",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "30x30",
+      "gt_shape": "4x3",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "0a938d79",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "11x6",
+      "gt_shape": "11x27",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "0b148d64",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "15x17",
+      "gt_shape": "6x6",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "0bb8deee",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "14x13",
+      "gt_shape": "6x6",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "0becf7df",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "9x7",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "0c9aba6e",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "13x4",
+      "gt_shape": "6x4",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "0e206a2e",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "19x12",
+      "gt_shape": "24x19",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "0f63c0b9",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "11x9",
+      "gt_shape": "15x15",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "10fcaaa3",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "6x3",
+      "gt_shape": "12x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "11852cab",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "5x5",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1190bc91",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "8x6",
+      "gt_shape": "8x8",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1190e5a7",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "22x22",
+      "gt_shape": "5x3",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "11dc524f",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "11x11",
+      "gt_shape": "13x13",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "12422b43",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "4x5",
+      "gt_shape": "10x7",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "12997ef3",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "9x5",
+      "gt_shape": "12x3",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "13713586",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "16x18",
+      "gt_shape": "19x18",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "137eaa0f",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "10x9",
+      "gt_shape": "3x3",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "15660dd6",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "25x25",
+      "gt_shape": "7x23",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "15696249",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "3x3",
+      "gt_shape": "9x9",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "178fcbfb",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "10x9",
+      "gt_shape": "12x11",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "17b80ad2",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "17x16",
+      "gt_shape": "17x17",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "17b866bd",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "19x14",
+      "gt_shape": "21x16",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "182e5d0f",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "12x12",
+      "gt_shape": "14x14",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "18419cfa",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "25x24",
+      "gt_shape": "28x26",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "18447a8d",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "15x9",
+      "gt_shape": "17x11",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "195ba7dc",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "5x13",
+      "gt_shape": "5x6",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1990f7a8",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "12x14",
+      "gt_shape": "7x7",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "19bb5feb",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "10x12",
+      "gt_shape": "2x2",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1a2e2828",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "11x13",
+      "gt_shape": "1x1",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1b2d62fb",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "5x7",
+      "gt_shape": "5x3",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1b8318e3",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "15x14",
+      "gt_shape": "15x15",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1bfc4729",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "6x3",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1c56ad9f",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "13x7",
+      "gt_shape": "15x15",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1caeab9d",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "8x10",
+      "gt_shape": "10x10",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1d398264",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "3x3",
+      "gt_shape": "16x16",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1e32b0e9",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "15x15",
+      "gt_shape": "17x17",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1efba499",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "12x11",
+      "gt_shape": "12x14",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "1fad071e",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "9x9",
+      "gt_shape": "1x5",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "2013d3e2",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "6x6",
+      "gt_shape": "3x3",
+      "best_attempt": "a1"
+    },
+    {
+      "task_id": "2037f2c7",
+      "output_idx": 0,
+      "best_match": 0.0,
+      "shape_match": false,
+      "pred_shape": "13x23",
+      "gt_shape": "2x10",
+      "best_attempt": "a1"
+    }
+  ]
+}

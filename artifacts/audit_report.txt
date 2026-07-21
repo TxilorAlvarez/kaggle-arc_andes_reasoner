@@ -1,0 +1,16 @@
+======================================================================
+REPORTE DE AUDITORÍA — ANDES REASONER
+Fecha: 2026-04-17 13:39
+======================================================================
+
+[1] BASELINE SCORE: 64/1000 tasks correctas
+
+[2] Error auditando solvers: build_solver_bundle() missing 1 required positional argument: 'config'
+
+[5] PRIORIDADES RECOMENDADAS:
+    1. object_program_search.py     → mayor multiplicador
+    2. structured_color_remap.py    → 85+ tasks same_size_color
+    3. split_compose_solver.py      → panel/grid tasks
+    4. MDL ranker upgrade           → mejora todos los solvers
+    5. diversity attempts           → attempt_2 real
+======================================================================

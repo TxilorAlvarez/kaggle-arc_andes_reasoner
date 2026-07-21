@@ -1,5 +1,5 @@
 """
-src/solver_priority.py
+solver_priority.py - CORREGIDO
 
 Solver priority para ARC Andes Reasoner.
 
@@ -116,49 +116,12 @@ def prioritize_solvers(
     meta_solver_names: Optional[List[str]] = None,
     neural_top_solvers: Optional[List[Tuple[str, float]]] = None,
     family_subfamily_map: Optional[Dict[str, str]] = None,
-    static_solver_bonus: float = 0.03,
-    dynamic_solver_bonus: float = 0.00,
+    static_solver_bonus: float = 0.15,
+    dynamic_solver_bonus: float = 0.10,
     return_debug: bool = False,
 ) -> Any:
     """
     Prioriza solvers combinando múltiples señales.
-
-    Parámetros:
-    - family_solver_pairs:
-        lista de (family_name, solver_fn)
-
-    - routing:
-        salida de family_router.route_families(...)
-
-    - solver_stats:
-        stats opcionales, por ejemplo:
-        {
-            "family_success": {...},
-            "solver_success": {...},
-            "solver_attempts": {...},
-            "solver_type": {"solver_name": "static"|"dynamic"|...}
-        }
-
-    - router_signals:
-        salida de failure_clusters.build_router_signals(...)
-        o cargada desde artifacts/router_signals.json
-
-    - meta_solver_names:
-        lista ordenada de solver names sugeridos por MetaClassifier
-
-    - neural_top_solvers:
-        lista tipo [("solver_name", prob), ...]
-
-    - family_subfamily_map:
-        opcional: {"solver_name": "subfamily_name"}
-
-    Salida:
-    - lista de solver_fn
-    o si return_debug=True:
-    - {
-        "ordered_solvers": [...],
-        "debug_rows": [...]
-      }
     """
     routing = routing or {}
     solver_stats = solver_stats or {}
@@ -187,26 +150,47 @@ def prioritize_solvers(
         neural_solver_map = {name: float(score) for name, score in neural_top_solvers}
 
     debug_rows: List[Dict[str, Any]] = []
-
     scored_pairs = []
+
+    # Prioridades base por familia (HARD-CODED para forzar solvers reales)
+    FAMILY_BASE_PRIORITY = {
+        'induction': 100.0,
+        'dsl': 100.0,
+        'object_relation': 90.0,
+        'pattern': 85.0,
+        'compression': 85.0,
+        'geometry': 80.0,
+        'mask': 75.0,
+        'color': 70.0,
+        'frame': 60.0,
+        'projection': 55.0,
+        'extraction': 55.0,
+        'expansion': 45.0,
+        'scale': 35.0,
+        'fallback': 1.0,
+        'identity': 1.0,
+        'crop': 1.0,
+        'zero': 1.0,
+    }
 
     for family_name, solver_fn in family_solver_pairs:
         solver_name = _solver_name(solver_fn)
 
-        total_score = 0.0
-        reasons: List[str] = []
+        # Base priority por familia
+        total_score = FAMILY_BASE_PRIORITY.get(family_name, 50.0)
+        reasons: List[str] = [f"base_priority[{family_name}]={total_score:.2f}"]
 
         # ----------------------------------------------------
         # 1. Score por familia desde routing
         # ----------------------------------------------------
         fam_score = float(family_scores.get(family_name, 0.0))
-        total_score += 0.45 * fam_score
-        reasons.append(f"family_score[{family_name}]={fam_score:.4f} * 0.45")
+        total_score += 0.30 * fam_score
+        reasons.append(f"family_score[{family_name}]={fam_score:.4f} * 0.30")
 
         # Bonus por ranking explícito de familia
         fam_rank = family_rank_map.get(family_name, default_family_rank)
         if fam_rank < default_family_rank:
-            rank_bonus = max(0.0, 0.20 - 0.03 * fam_rank)
+            rank_bonus = max(0.0, 0.25 - 0.03 * fam_rank)
             total_score += rank_bonus
             reasons.append(f"family_rank_bonus(rank={fam_rank})=+{rank_bonus:.4f}")
 
@@ -216,17 +200,16 @@ def prioritize_solvers(
         solver_subfamily = family_subfamily_map.get(solver_name)
         if solver_subfamily:
             sub_score = float(subfamily_scores.get(solver_subfamily, 0.0))
-            total_score += 0.15 * sub_score
-            reasons.append(f"subfamily_score[{solver_subfamily}]={sub_score:.4f} * 0.15")
+            total_score += 0.12 * sub_score
+            reasons.append(f"subfamily_score[{solver_subfamily}]={sub_score:.4f} * 0.12")
 
             if top_subfamily and solver_subfamily == top_subfamily:
                 total_score += 0.08
                 reasons.append(f"top_subfamily_match[{solver_subfamily}]=+0.0800")
 
         # ----------------------------------------------------
-        # 3. Historial por familia y solver (CORREGIDO)
+        # 3. Historial por familia y solver
         # ----------------------------------------------------
-        # Family history
         raw_fam_hist = family_success.get(family_name, 0.0)
         if isinstance(raw_fam_hist, dict):
             fam_hist = float(raw_fam_hist.get("win_rate", 0.0) or 0.0)
@@ -234,73 +217,58 @@ def prioritize_solvers(
             fam_hist = float(raw_fam_hist or 0.0)
 
         if fam_hist > 0:
-            hist_boost = min(0.10, fam_hist)
+            hist_boost = min(0.12, fam_hist)
             total_score += hist_boost
             reasons.append(f"family_success[{family_name}]=+{hist_boost:.4f}")
 
-        # Solver history (usando extractor seguro)
         valid_rate, win_rate, attempts = _extract_solver_rates(
             solver_name, solver_success, solver_attempts
         )
 
         if attempts > 0:
-            # Usar win_rate como señal principal, valid_rate como secundaria
-            solver_hist_boost = 0.12 * win_rate + 0.06 * valid_rate
+            solver_hist_boost = 0.15 * win_rate + 0.08 * valid_rate
             total_score += solver_hist_boost
             reasons.append(
                 f"solver_rates[{solver_name}] win={win_rate:.4f} valid={valid_rate:.4f} "
                 f"attempts={attempts:.0f} -> +{solver_hist_boost:.4f}"
             )
 
-            # Penaliza solvers muy intentados pero con baja tasa
-            if attempts >= 10 and win_rate < 0.05:
-                penalty = 0.08
-                total_score -= penalty
-                reasons.append(
-                    f"low_success_penalty[{solver_name}] attempts={attempts:.0f}, "
-                    f"win_rate={win_rate:.4f} -> -{penalty:.4f}"
-                )
-
         # ----------------------------------------------------
-        # 4. Router signals desde failure_clusters
+        # 4. Router signals
         # ----------------------------------------------------
         family_signal = loaded_router_signals.get(family_name, {})
         if family_signal:
             priority_weight = float(family_signal.get("priority_weight", 0.0))
-            fallback_ratio = float(family_signal.get("fallback_ratio", 1.0))
+            fallback_ratio = float(family_signal.get("fallback_ratio", 0.0))
             count = int(family_signal.get("count", 0))
 
-            if count >= 5:
-                signal_boost = 0.12 * priority_weight
+            if count >= 3:
+                signal_boost = 0.10 * priority_weight
                 total_score += signal_boost
-                reasons.append(
-                    f"router_signal_priority[{family_name}]={priority_weight:.4f} * 0.12"
-                )
+                reasons.append(f"router_signal_priority[{family_name}]={priority_weight:.4f} * 0.10")
 
-                if fallback_ratio >= 0.80:
-                    penalty = min(0.10, 0.12 * fallback_ratio)
+                if fallback_ratio >= 0.90:
+                    penalty = min(0.12, 0.15 * fallback_ratio)
                     total_score -= penalty
-                    reasons.append(
-                        f"router_signal_fallback_penalty[{family_name}]={fallback_ratio:.4f} -> -{penalty:.4f}"
-                    )
+                    reasons.append(f"router_signal_fallback_penalty={fallback_ratio:.4f} -> -{penalty:.4f}")
 
         # ----------------------------------------------------
-        # 5. Meta-classifier: ranking por nombre de solver
+        # 5. Meta-classifier
         # ----------------------------------------------------
         if meta_rank_map and solver_name in meta_rank_map:
             rank = meta_rank_map[solver_name]
-            boost = max(0.0, 0.12 - 0.02 * rank)
+            boost = max(0.0, 0.15 - 0.02 * rank)
             total_score += boost
             reasons.append(f"meta_rank[{solver_name}]={rank} -> +{boost:.4f}")
 
         # ----------------------------------------------------
-        # 6. Neural router: top solvers
+        # 6. Neural router
         # ----------------------------------------------------
         if solver_name in neural_solver_map:
             prob = neural_solver_map[solver_name]
-            boost = 0.20 * prob
+            boost = 0.25 * prob
             total_score += boost
-            reasons.append(f"neural_solver_prob[{solver_name}]={prob:.4f} * 0.20")
+            reasons.append(f"neural_solver_prob[{solver_name}]={prob:.4f} * 0.25")
 
         # ----------------------------------------------------
         # 7. Tipo de solver
@@ -319,7 +287,7 @@ def prioritize_solvers(
             "solver_name": solver_name,
             "family_name": family_name,
             "total_score": round(total_score, 6),
-            "reasons": reasons,
+            "reasons": reasons[:3],
         })
 
     scored_pairs.sort(key=lambda x: x[0], reverse=True)
@@ -338,10 +306,6 @@ def prioritize_solvers(
 def build_family_solver_pairs_from_registry_items(
     registry_items: List[Dict[str, Any]]
 ) -> List[Tuple[str, Callable]]:
-    """
-    Helper opcional si tu solver_registry expone items tipo:
-        {"name": ..., "family": ..., "solver": fn, ...}
-    """
     pairs: List[Tuple[str, Callable]] = []
     for item in registry_items:
         family = item.get("family")
@@ -355,10 +319,6 @@ def build_family_solver_pairs_from_registry_items(
 def build_solver_subfamily_map_from_registry_items(
     registry_items: List[Dict[str, Any]]
 ) -> Dict[str, str]:
-    """
-    Helper opcional si tu solver_registry expone items con:
-        {"name": ..., "subfamily": ..., "solver": fn}
-    """
     mapping: Dict[str, str] = {}
     for item in registry_items:
         solver_fn = item.get("solver")

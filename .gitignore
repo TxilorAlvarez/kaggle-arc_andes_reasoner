@@ -7,3 +7,16 @@ data/*.json  # No commitear datos grandes; descargar siempre
 kaggle.json  # API token
 data/*/*.json
 data/*.zip
+
+# Generated local research outputs; never required by Kaggle inference.
+artifacts/
+src/artifacts/task_traces.jsonl
+debug/
+*.log
+*.pid
+submission_*.json
+*.bak
+*.backup
+*.pre_*.bak
+_archive/
+arc_andes_completo.tar.gz

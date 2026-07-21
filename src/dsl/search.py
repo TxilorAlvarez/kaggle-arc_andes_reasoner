@@ -41,14 +41,14 @@ class SearchConfig:
     MAX_PROGRAM_DEPTH = 5
     BEAM_WIDTH = 80
 
-    # FASE 13: Reduced timeouts — DSL was consuming 7.5s/task
-    # DSL finds 99% of its solutions in first 1-2s
-    TIMEOUT_SEC = 1.2            # was 2.5
-    TIMEOUT_AGGRESSIVE = 2.5     # was 5.0
+    # FASE 14: Hard timeouts — DSL pipeline budget = 4s total
+    # 3 DSL solvers × budget: aggressive=2.5s, strict=0.6s, soft=0.6s
+    TIMEOUT_SEC = 1.0            # was 1.2 — strict + soft comparten budget
+    TIMEOUT_AGGRESSIVE = 2.0     # was 2.5 — aggressive tiene el mayor budget
 
     PRUNING_ENABLED = True
     BACKTRACK_TRANSFORMS = True
-    MAX_BACKTRACK_DEPTH = 2
+    MAX_BACKTRACK_DEPTH = 3
 
     CACHE_ENABLED = True
 
@@ -56,14 +56,14 @@ class SearchConfig:
     GENERALITY_WEIGHT = 2.0
 
     # FASE 13: Reduced program counts — most wins come from top 80
-    MAX_PROGRAMS_STANDARD = 200     
-    MAX_PROGRAMS_AGGRESSIVE = 120    
+    MAX_PROGRAMS_STANDARD = 400     
+    MAX_PROGRAMS_AGGRESSIVE = 300    
 
-    MIN_PARTIAL_SCORE = 0.75
+    MIN_PARTIAL_SCORE = 0.50
 
     MAX_OBJECTS = 60
-    MAX_COMPOSITIONS = 120
-    MAX_BASE_PROGRAMS_FOR_BACKTRACK = 25 
+    MAX_COMPOSITIONS = 250
+    MAX_BASE_PROGRAMS_FOR_BACKTRACK = 50 
 
 
 # ============================================================
@@ -1048,9 +1048,139 @@ def _apply_program(
         return None
 
 
+
+def _extract_connected_components_op(grid: Grid) -> Optional[list]:
+    grid = _ensure_raw(grid)
+    if not grid:
+        return None
+    try:
+        from src.dsl.primitives import extract_connected_components
+        comps = extract_connected_components(grid)
+        if not comps:
+            return None
+        objs = []
+        for comp in comps:
+            comp = _ensure_raw(comp)
+            if not comp:
+                continue
+            h, w = _grid_dims(comp)
+            cells = []
+            colors = set()
+            for r in range(h):
+                for c in range(w):
+                    if comp[r][c] != 0:
+                        cells.append((r, c))
+                        colors.add(comp[r][c])
+            if cells:
+                rs = [r for r, _ in cells]
+                cs = [c for _, c in cells]
+                objs.append({
+                    "cells": cells,
+                    "colors": colors,
+                    "color": next(iter(colors)) if colors else 1,
+                    "size": len(cells),
+                    "bbox": (min(rs), min(cs), max(rs), max(cs)),
+                    "multicolor": len(colors) > 1,
+                    "grid_ref": comp,
+                })
+        return objs if objs else None
+    except Exception:
+        return None
+
+
+def _split_grid_by_separator_op(grid: Grid) -> Optional[Grid]:
+    grid = _ensure_raw(grid)
+    if not grid:
+        return None
+    try:
+        from src.dsl.primitives import split_grid_by_separator
+        parts = split_grid_by_separator(grid)
+        if not parts:
+            return None
+        first = parts[0]
+        return _ensure_raw(first)
+    except Exception:
+        return None
+
+
+def _sort_objects_by_size_keep_largest_op(grid: Grid) -> Optional[Grid]:
+    grid = _ensure_raw(grid)
+    if not grid:
+        return None
+    try:
+        from src.dsl.primitives import sort_objects_by_size
+        sorted_grids = sort_objects_by_size(grid, descending=True)
+        if not sorted_grids:
+            return None
+        first = sorted_grids[0]
+        return _ensure_raw(first)
+    except Exception:
+        return None
+
+
+def _apply_rot90_per_object_op(grid: Grid) -> Optional[Grid]:
+    grid = _ensure_raw(grid)
+    if not grid:
+        return None
+    try:
+        from src.dsl.primitives import apply_per_object
+        return _ensure_raw(apply_per_object(grid, _rotate_90, background=0))
+    except Exception:
+        return None
+
+
+
 # ============================================================
 # BACKTRACKING SEARCH
 # ============================================================
+
+
+# ============================================================
+# DSL OPS: FILL & BORDER (NEW)
+# ============================================================
+
+def _fill_enclosed_op(grid: Grid) -> Optional[Grid]:
+    grid = _ensure_raw(grid)
+    if not grid:
+        return None
+    try:
+        from src.dsl.primitives import fill_enclosed
+        return fill_enclosed(grid)
+    except Exception:
+        return None
+
+def _extract_border_op(grid: Grid) -> Optional[Grid]:
+    grid = _ensure_raw(grid)
+    if not grid:
+        return None
+    try:
+        from src.dsl.primitives import extract_border
+        return extract_border(grid)
+    except Exception:
+        return None
+
+def _extract_interior_op(grid: Grid) -> Optional[Grid]:
+    grid = _ensure_raw(grid)
+    if not grid:
+        return None
+    try:
+        from src.dsl.primitives import extract_interior
+        return extract_interior(grid)
+    except Exception:
+        return None
+
+def _tile_2x2_op(grid: Grid) -> Optional[Grid]:
+    return _tile_grid(grid, 2, 2)
+
+def _tile_3x3_op(grid: Grid) -> Optional[Grid]:
+    return _tile_grid(grid, 3, 3)
+
+def _scale_2x_op(grid: Grid) -> Optional[Grid]:
+    return _upscale(grid, 2)
+
+def _downscale_2x_op(grid: Grid) -> Optional[Grid]:
+    return _downscale_majority(grid, 2)
+
 
 class BacktrackingSearch:
     TRANSFORMS = [
@@ -1073,6 +1203,15 @@ class BacktrackingSearch:
         ("sym_4fold", _complete_4fold_symmetry),
         # Masks (1)
         ("nonzero_mask", _nonzero_mask),
+        # === NEW: Fill & Border (3) ===
+        ("fill_enclosed", _fill_enclosed_op),
+        ("extract_border", _extract_border_op),
+        ("extract_interior", _extract_interior_op),
+        # === NEW: Scale & Tile (4) ===
+        ("tile_2x2", _tile_2x2_op),
+        ("tile_3x3", _tile_3x3_op),
+        ("scale_2x", _scale_2x_op),
+        ("downscale_2x", _downscale_2x_op),
     ]
 
     @classmethod
@@ -1301,6 +1440,60 @@ def _candidate_programs() -> List[List[Dict[str, Any]]]:
             {"name": "extract_multicolor", "fn": _extract_objects_multicolor, "mode": "objects_from_grid"},
             {"name": "select_smallest", "fn": _select_smallest, "mode": "objects_to_object"},
             {"name": "render_object", "fn": _render_object_safe, "mode": "object_to_grid"},
+        ],
+    ])
+
+    # === NEW: Additional high-impact programs ===
+    programs.extend([
+        # Fill enclosed regions
+        [{"name": "fill_enclosed", "fn": _fill_enclosed_op, "mode": "grid"}],
+        # Border/Interior
+        [{"name": "extract_border", "fn": _extract_border_op, "mode": "grid"}],
+        [{"name": "extract_interior", "fn": _extract_interior_op, "mode": "grid"}],
+        # Scale
+        [{"name": "scale_2x", "fn": _scale_2x_op, "mode": "grid"}],
+        [{"name": "tile_2x2", "fn": _tile_2x2_op, "mode": "grid"}],
+        [{"name": "tile_3x3", "fn": _tile_3x3_op, "mode": "grid"}],
+        [{"name": "downscale_2x", "fn": _downscale_2x_op, "mode": "grid"}],
+        # Crop + fill
+        [
+            {"name": "crop_to_content", "fn": _crop_to_content, "mode": "grid"},
+            {"name": "fill_enclosed", "fn": _fill_enclosed_op, "mode": "grid"},
+        ],
+        # Fill + gravity
+        [
+            {"name": "fill_enclosed", "fn": _fill_enclosed_op, "mode": "grid"},
+            {"name": "gravity_down", "fn": _gravity_down, "mode": "grid"},
+        ],
+        # Border + crop
+        [
+            {"name": "extract_interior", "fn": _extract_interior_op, "mode": "grid"},
+            {"name": "crop_to_content", "fn": _crop_to_content, "mode": "grid"},
+        ],
+    ])
+
+    programs.extend([
+        # === NEW: Additional high-impact programs v2 ===
+        [{"name": "split_grid_by_separator", "fn": _split_grid_by_separator_op, "mode": "grid"}],
+        [{"name": "sort_objects_by_size_keep_largest", "fn": _sort_objects_by_size_keep_largest_op, "mode": "grid"}],
+        [{"name": "apply_rot90_per_object", "fn": _apply_rot90_per_object_op, "mode": "grid"}],
+        [
+            {"name": "extract_connected_components", "fn": _extract_connected_components_op, "mode": "objects_from_grid"},
+            {"name": "select_largest", "fn": _select_largest, "mode": "objects_to_object"},
+            {"name": "render_object", "fn": _render_object_safe, "mode": "object_to_grid"},
+        ],
+        [
+            {"name": "extract_connected_components", "fn": _extract_connected_components_op, "mode": "objects_from_grid"},
+            {"name": "select_smallest", "fn": _select_smallest, "mode": "objects_to_object"},
+            {"name": "render_object", "fn": _render_object_safe, "mode": "object_to_grid"},
+        ],
+        [
+            {"name": "crop_to_content", "fn": _crop_to_content, "mode": "grid"},
+            {"name": "split_grid_by_separator", "fn": _split_grid_by_separator_op, "mode": "grid"},
+        ],
+        [
+            {"name": "extract_interior", "fn": _extract_interior_op, "mode": "grid"},
+            {"name": "split_grid_by_separator", "fn": _split_grid_by_separator_op, "mode": "grid"},
         ],
     ])
 

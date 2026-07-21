@@ -1,0 +1,242 @@
+"""
+src/solver_setup.py
+
+Centralized solver loading for ANDES REASONER.
+REESCRITO: imports granulares (1 función = 1 try/except).
+
+Versión corregida:
+- Elimina imports de módulos inexistentes.
+- Conserva la selección explícita de solvers reales.
+- Corrige object_correspondence hacia src.solvers.object_correspondence.
+"""
+
+from typing import Dict, List, Callable
+from src.run_config import RunConfig
+
+
+def _dedupe_preserve_order(funcs: List) -> List:
+    seen = set()
+    out = []
+    for fn in funcs:
+        key = (getattr(fn, "__module__", ""), getattr(fn, "__name__", str(fn)))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(fn)
+    return out
+
+
+def _try_import(module_path: str, func_name: str, report: List[str]):
+    """Importa UNA función de forma segura. Retorna callable o None."""
+    try:
+        import importlib
+        mod = importlib.import_module(module_path)
+        fn = getattr(mod, func_name, None)
+        if fn is not None and callable(fn):
+            return fn
+        report.append(f"⚠️  {func_name} not found in {module_path}")
+        return None
+    except Exception as e:
+        report.append(f"⚠️  {func_name} from {module_path}: {e}")
+        return None
+
+
+def build_solver_bundle(config: RunConfig) -> Dict[str, List]:
+    static_solvers: List[Callable] = []
+    dynamic_solvers: List[Callable] = []
+    report_lines: List[str] = []
+
+    def _add_static(module: str, name: str):
+        fn = _try_import(module, name, report_lines)
+        if fn:
+            static_solvers.append(fn)
+
+    def _add_dynamic(module: str, name: str):
+        fn = _try_import(module, name, report_lines)
+        if fn:
+            dynamic_solvers.append(fn)
+
+    # ============================================================
+    # BASE STATIC
+    # ============================================================
+    _add_static("src.solvers.identity", "solve_grid_overlay_dynamic")
+    # DISABLED_LOW_VALUE _add_static("src.solvers.crop", "solve_crop")
+    _add_static("src.solvers.symmetry", "solve_mirror_h")
+    _add_static("src.solvers.symmetry", "solve_mirror_v")
+    _add_static("src.solvers.object_transform", "solve_largest_object")
+    _add_static("src.solvers.tiling", "solve_tile_2x2")
+    _add_static("src.solvers.tiling", "solve_tile_3x3")
+    _add_static("src.solvers.geometry", "solve_rotate_90")
+    _add_static("src.solvers.geometry", "solve_rotate_180")
+    _add_static("src.solvers.geometry", "solve_rotate_270")
+    _add_static("src.solvers.geometry", "solve_scale_2x")
+    _add_static("src.solvers.geometry", "solve_transpose")
+
+    report_lines.append(f"✅ Base static: {len(static_solvers)}")
+
+    # ============================================================
+    # LLM-GENERATED STATIC
+    # ============================================================
+    if getattr(config, "allow_llm_generated_static", False):
+        _add_static("src.solvers.llm_generated_flat", "solve_alternating_tile")
+        _add_static("src.solvers.llm_generated_flat", "solve_self_tiling")
+
+    # ============================================================
+    # CONSTRUCTION
+    # ============================================================
+    _add_static("src.solvers.construction", "solve_fill_enclosed")
+    _add_static("src.solvers.construction", "solve_gravity_down")
+    _add_static("src.solvers.construction", "solve_gravity_up")
+    _add_dynamic("src.solvers.construction", "solve_pixel_outlier_task")
+    _add_dynamic("src.solvers.construction", "solve_diagonal_fill_task")
+    _add_dynamic("src.solvers.outlier_solver", "solve")
+
+    # ============================================================
+    # GEOMETRY DYNAMIC
+    # ============================================================
+    _add_dynamic("src.solvers.geometry", "solve_scale_dynamic_task")
+    _add_dynamic("src.solvers.geometry", "solve_downscale_task")
+    _add_dynamic("src.solvers.geometry", "solve_extract_subgrid_task")
+
+    # ============================================================
+    # COLOR
+    # ============================================================
+    _add_dynamic("src.solvers.color_rules", "solve_by_color_mapping")
+    # DISABLED_LOW_VALUE _add_dynamic("src.solvers.color_rules", "solve_color_permutation_task")
+
+    # ============================================================
+    # GRID PANEL
+    # ============================================================
+    _add_dynamic("src.solvers.grid_panel", "solve_grid_panel_task")
+
+    # ============================================================
+    # PATTERNS
+    # ============================================================
+    _add_static("src.solvers.patterns", "solve_border")
+    # DISABLED_LOW_VALUE _add_static("src.solvers.patterns", "solve_inner")
+    _add_static("src.solvers.patterns", "solve_denoise")
+    # DISABLED_LOW_VALUE _add_static("src.solvers.patterns", "solve_remove_empty_rows_cols")
+    _add_static("src.solvers.patterns", "solve_replace_minority")
+    _add_static("src.solvers.patterns", "solve_gravity_left")
+    _add_static("src.solvers.patterns", "solve_gravity_right")
+    _add_dynamic("src.solvers.patterns", "solve_overlay_and_task")
+    _add_dynamic("src.solvers.patterns", "solve_overlay_or_task")
+    _add_dynamic("src.solvers.patterns", "solve_overlay_xor_task")
+    _add_dynamic("src.solvers.patterns", "solve_majority_panels_task")
+    _add_dynamic("src.solvers.patterns", "solve_connect_horizontal_task")
+    _add_dynamic("src.solvers.patterns", "solve_connect_vertical_task")
+    # DISABLED_LOW_VALUE _add_dynamic("src.solvers.patterns", "solve_swap_two_colors_task")
+    _add_dynamic("src.solvers.patterns", "solve_repeat_input_pattern_task")
+
+    # ============================================================
+    # FRAME RULES
+    # ============================================================
+    _add_static("src.solvers.frame_rules", "solve_extract_largest_frame")
+    _add_static("src.solvers.frame_rules", "solve_extract_frame_interior")
+    _add_dynamic("src.solvers.frame_rules", "solve_fill_frame_interior_with_border_color_task")
+    _add_dynamic("src.solvers.frame_rules", "solve_extract_frame_interior_task")
+    _add_dynamic("src.solvers.frame_rules", "solve_fill_frame_interior_with_constant_color_task")
+
+    # ============================================================
+    # DENOISE
+    # ============================================================
+    _add_static("src.solvers.denoise", "solve_remove_single_pixel_noise")
+    _add_dynamic("src.solvers.denoise", "solve_denoise_singleton_task")
+
+    # ============================================================
+    # MINIMAL TILE
+    # ============================================================
+    _add_static("src.solvers.minimal_tile", "solve_extract_minimal_tile")
+    _add_dynamic("src.solvers.minimal_tile", "solve_minimal_tile_task")
+
+    # ============================================================
+    # DSL — reconectado con wrapper seguro
+    # ============================================================
+    # El DSL original se maneja en ensemble/__init__.py
+    # Aquí añadimos el DSL aggressive como dynamic solver adicional
+    # con un wrapper que limita el timeout
+    try:
+        from src.dsl.search import solve_dsl_aggressive, solve_with_dsl_multi
+        
+        def _dsl_aggressive_wrapper(task):
+            """Wrapper seguro para DSL aggressive con timeout"""
+            import signal, time
+            start = time.time()
+            try:
+                result = solve_dsl_aggressive(task)
+                if result and time.time() - start < 3.0:
+                    return result
+                return None
+            except Exception:
+                return None
+        
+        _dsl_aggressive_wrapper.__name__ = "solve_dsl_aggressive_wrapped"
+        _dsl_aggressive_wrapper.family = "dsl"
+        dynamic_solvers.append(_dsl_aggressive_wrapper)
+        report_lines.append("✅ DSL aggressive reconnected as dynamic solver")
+    except Exception as e:
+        report_lines.append(f"⚠️  DSL aggressive failed: {e}")
+
+    # ============================================================
+    # MASK OPS
+    # ============================================================
+    _add_static("src.solvers.mask_ops", "solve_crop_nonzero_mask")
+    _add_static("src.solvers.mask_ops", "solve_extract_dominant_color_mask")
+    # DISABLED_LOW_VALUE _add_static("src.solvers.mask_ops", "solve_union_two_colors_mask")
+    _add_dynamic("src.solvers.mask_ops", "solve_mask_rule_task")
+
+    # ============================================================
+    # RULE LEARNER (Inductive Learning)
+    # ============================================================
+    _add_dynamic("src.rule_learner", "rule_learner_solve")
+
+    # ============================================================
+    # FILL PATTERNS (6 estrategias: flood fill, connect, bbox, extend, grow, template)
+    # ============================================================
+    _add_dynamic("src.solvers.fill_patterns", "solve_fill_patterns_task")
+
+    # ============================================================
+    # PATTERN ENGINE (9 estrategias: conditional color, row/col, CC recolor, etc.)
+    # ============================================================
+    _add_dynamic("src.solvers.pattern_engine", "solve_pattern_engine_task")
+
+    # ============================================================
+    # PIXEL DIFF RULE (12 estrategias: neighbor, enclosed, symmetry, outlier, etc.)
+    # ============================================================
+    _add_dynamic("src.solvers.pixel_diff_rule", "solve_pixel_diff_rule")
+
+    # DSL SOLVER WRAPPERS — REMOVED (DSL ya se ejecuta en ensemble/__init__.py PASO 1)
+    # Los 3 wrappers eran redundantes y sumaban ~9s/task de overhead
+
+    # ============================================================
+    # OBJECT ENGINE
+
+    _add_dynamic("src.solvers.color_remap", "solve_color_remap")
+    _add_dynamic("src.solvers.object_correspondence", "solve_object_translation_task")
+    _add_dynamic("src.solvers.object_correspondence", "solve_object_recolor_correspondence_task")
+    # ============================================================
+    _add_dynamic("src.solvers.object_engine", "solve_object_mapping_by_color_task")
+    _add_dynamic("src.solvers.object_relation_solver", "solve")
+
+    # ============================================================
+    # OBJECT TRANSFORM / PROGRAM SYNTHESIS
+    # ============================================================
+    _add_dynamic("src.solvers.object_transform", "solve_program_synthesis")
+
+    # ============================================================
+    # FINAL CLEANUP
+    # ============================================================
+    for s in static_solvers + dynamic_solvers:
+        if hasattr(s, "__name__") and "object" in getattr(s, '__module__', '') and not hasattr(s, "family"):
+            s.family = "object_relation"
+    static_solvers = _dedupe_preserve_order(static_solvers)
+    dynamic_solvers = _dedupe_preserve_order(dynamic_solvers)
+
+    report_lines.append(f"📌 Final static unique: {len(static_solvers)}")
+    report_lines.append(f"📌 Final dynamic unique: {len(dynamic_solvers)}")
+
+    return {
+        "static_solvers": static_solvers,
+        "dynamic_solvers": dynamic_solvers,
+        "report_lines": report_lines,
+    }

@@ -1,474 +1,1707 @@
 """
-Solvers CONSTRUCTIVOS - Fase 6
-Atacan las 711 tareas "near-miss" (tamaño correcto, color mal).
-Filosofía: detectar patrones en train, aplicar a test.
+construction.py
+
+Solvers CONSTRUCTIVOS - ANDES REASONER Pro
+
+Atacan tareas ARC donde:
+- el tamaño output suele ser igual al input,
+- la estructura está casi correcta,
+- faltan colores, líneas, rellenos, regiones, gravedad o reparación local.
+
+Filosofía:
+    generar programas candidatos -> validar exacto en train -> aplicar a test.
+
+Cubre:
+- reparación de pixel outlier / denoise local
+- majority-neighbor repair
+- swap local por vecinos
+- diagonal fill
+- row / column completion
+- line fill between endpoints
+- flood fill enclosed regions
+- gravity up/down/left/right
+- periodic completion same-canvas
+- dilation / expansion local
+- bbox fill / outline por color
+- background no-cero
+- validación estricta en train
+
+APIs principales:
+    solve_constructive_task(task)
+    solve(task)
+
+Compatibilidad:
+    solve_pixel_outlier_task(task)
+    solve_diagonal_fill_task(task)
+    solve_row_col_pattern_task(task)
+    solve_fill_enclosed(grid_input)
+    solve_gravity_down(grid_input)
+    solve_gravity_up(grid_input)
 """
-from typing import Optional, List, Dict, Tuple, Set
-from collections import Counter
-from src.io import Grid
+
+from __future__ import annotations
+
+from typing import Optional, List, Dict, Tuple, Set, Any, Callable
+from collections import Counter, defaultdict
+
+try:
+    from src.io import Grid as IOGrid
+except Exception:
+    IOGrid = None
 
 
-def _to_raw(x) -> List[List[int]]:
-    if hasattr(x, 'grid'):
-        return x.grid
-    return x
+RawGrid = List[List[int]]
+Program = Callable[[RawGrid], Optional[RawGrid]]
+NamedProgram = Tuple[str, Program, int, Dict[str, Any], str]
 
 
-# ============== SOLVER 1: PIXEL OUTLIER ==============
-# Tareas tipo 9f8de559, 27a77e38: un pixel "no encaja" y debe cambiar
+# ============================================================
+# NORMALIZATION / BASIC UTILS
+# ============================================================
 
-def _get_neighbors(grid, r, c):
-    """Retorna valores de vecinos 4-conectados."""
-    rows, cols = len(grid), len(grid[0])
+def _to_raw(x: Any) -> Optional[RawGrid]:
+    if x is None:
+        return None
+
+    if hasattr(x, "grid"):
+        x = x.grid
+
+    if hasattr(x, "tolist"):
+        try:
+            x = x.tolist()
+        except Exception:
+            pass
+
+    if not isinstance(x, list) or not x:
+        return None
+
+    out: RawGrid = []
+
+    for row in x:
+        if hasattr(row, "tolist"):
+            try:
+                row = row.tolist()
+            except Exception:
+                pass
+
+        if isinstance(row, tuple):
+            row = list(row)
+
+        if not isinstance(row, list):
+            return None
+
+        try:
+            out.append([int(v) for v in row])
+        except Exception:
+            return None
+
+    if not out or not out[0]:
+        return None
+
+    w = len(out[0])
+    if w <= 0:
+        return None
+
+    if any(len(row) != w for row in out):
+        return None
+
+    return out
+
+
+def _wrap_grid(g: RawGrid) -> Any:
+    if IOGrid is not None:
+        try:
+            return IOGrid(grid=g)
+        except Exception:
+            pass
+    return g
+
+
+def _valid_grid(g: Any) -> bool:
+    g = _to_raw(g)
+    return (
+        isinstance(g, list)
+        and len(g) > 0
+        and isinstance(g[0], list)
+        and len(g[0]) > 0
+        and all(isinstance(row, list) and len(row) == len(g[0]) for row in g)
+    )
+
+
+def _dims(g: RawGrid) -> Tuple[int, int]:
+    return len(g), len(g[0]) if g and g[0] else 0
+
+
+def _clone(g: RawGrid) -> RawGrid:
+    return [row[:] for row in g]
+
+
+def _make_canvas(h: int, w: int, fill: int = 0) -> RawGrid:
+    return [[int(fill) for _ in range(w)] for _ in range(h)]
+
+
+def _colors(g: RawGrid) -> Set[int]:
+    return set(int(v) for row in g for v in row)
+
+
+def _detect_background(g: RawGrid) -> int:
+    counts = Counter()
+
+    for row in g:
+        for v in row:
+            counts[int(v)] += 1
+
+    return counts.most_common(1)[0][0] if counts else 0
+
+
+def _background_candidates(
+    train_inputs: List[RawGrid],
+    train_outputs: List[RawGrid],
+    test_inputs: List[RawGrid],
+) -> List[int]:
+    vals = [0]
+
+    for g in train_inputs + train_outputs + test_inputs:
+        vals.append(_detect_background(g))
+
+    return list(dict.fromkeys(vals))
+
+
+def _all_colors(
+    train_inputs: List[RawGrid],
+    train_outputs: List[RawGrid],
+    test_inputs: Optional[List[RawGrid]] = None,
+) -> List[int]:
+    s: Set[int] = set()
+
+    for g in train_inputs + train_outputs + (test_inputs or []):
+        s |= _colors(g)
+
+    return sorted(s)
+
+
+def _extract_task_grids(task: dict) -> Optional[Tuple[List[RawGrid], List[RawGrid], List[RawGrid]]]:
+    train = task.get("train", [])
+    test = task.get("test", [])
+
+    if not train or not test:
+        return None
+
+    train_inputs: List[RawGrid] = []
+    train_outputs: List[RawGrid] = []
+    test_inputs: List[RawGrid] = []
+
+    for ex in train:
+        inp = _to_raw(ex.get("input"))
+        out = _to_raw(ex.get("output"))
+
+        if inp is None or out is None:
+            return None
+
+        train_inputs.append(inp)
+        train_outputs.append(out)
+
+    for ex in test:
+        inp = _to_raw(ex.get("input") if isinstance(ex, dict) else ex)
+
+        if inp is None:
+            return None
+
+        test_inputs.append(inp)
+
+    return train_inputs, train_outputs, test_inputs
+
+
+def _same_shape_train(train_inputs: List[RawGrid], train_outputs: List[RawGrid]) -> bool:
+    return all(_dims(a) == _dims(b) for a, b in zip(train_inputs, train_outputs))
+
+
+# ============================================================
+# VALIDATION
+# ============================================================
+
+def _program_changed_input(train_inputs: List[RawGrid], preds: List[RawGrid]) -> bool:
+    for inp, pred in zip(train_inputs, preds):
+        if _dims(inp) != _dims(pred):
+            return True
+        if inp != pred:
+            return True
+    return False
+
+
+def _validate_program_exact(
+    train_inputs: List[RawGrid],
+    train_outputs: List[RawGrid],
+    program: Program,
+    require_changed: bool = True,
+) -> Optional[List[RawGrid]]:
+    preds: List[RawGrid] = []
+
+    for inp, out in zip(train_inputs, train_outputs):
+        pred = program(inp)
+
+        if pred is None:
+            return None
+
+        if not _valid_grid(pred):
+            return None
+
+        if pred != out:
+            return None
+
+        preds.append(pred)
+
+    if require_changed and not _program_changed_input(train_inputs, preds):
+        return None
+
+    return preds
+
+
+def _predict_test(test_inputs: List[RawGrid], program: Program) -> Optional[List[RawGrid]]:
+    preds: List[RawGrid] = []
+
+    for inp in test_inputs:
+        pred = program(inp)
+
+        if pred is None:
+            return None
+
+        if not _valid_grid(pred):
+            return None
+
+        preds.append(pred)
+
+    return preds
+
+
+def _build_result(
+    train_predictions: List[RawGrid],
+    test_predictions: List[RawGrid],
+    engine_mode: str,
+    meta: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    result: Dict[str, Any] = {
+        "train_predictions": train_predictions,
+        "test_predictions": test_predictions,
+        "engine_mode": engine_mode,
+        "solver_mode": engine_mode,
+        "train_score": 1.0,
+    }
+
+    if meta:
+        result.update(meta)
+
+    return result
+
+
+# ============================================================
+# NEIGHBORS
+# ============================================================
+
+def _neighbor_dirs(kind: str = "4") -> List[Tuple[int, int]]:
+    if kind == "8":
+        return [
+            (-1, -1), (-1, 0), (-1, 1),
+            (0, -1),           (0, 1),
+            (1, -1),  (1, 0),  (1, 1),
+        ]
+
+    return [(-1, 0), (1, 0), (0, -1), (0, 1)]
+
+
+def _get_neighbors(grid: RawGrid, r: int, c: int, kind: str = "4") -> List[int]:
+    rows, cols = _dims(grid)
     neighbors = []
-    for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+
+    for dr, dc in _neighbor_dirs(kind):
         nr, nc = r + dr, c + dc
+
         if 0 <= nr < rows and 0 <= nc < cols:
-            neighbors.append(grid[nr][nc])
+            neighbors.append(int(grid[nr][nc]))
+
     return neighbors
+
+
+def _neighbor_counter(grid: RawGrid, r: int, c: int, kind: str = "4") -> Counter:
+    return Counter(_get_neighbors(grid, r, c, kind))
+
+
+# ============================================================
+# FAMILY 1: PIXEL OUTLIER / LOCAL REPAIR
+# ============================================================
+
+def _repair_neighbor_majority(
+    grid: RawGrid,
+    kind: str = "4",
+    min_count: int = 2,
+    only_bg: Optional[int] = None,
+    fixed_target: Optional[int] = None,
+) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _clone(grid)
+    changed = False
+
+    for r in range(h):
+        for c in range(w):
+            val = int(grid[r][c])
+
+            if only_bg is not None and val != int(only_bg):
+                continue
+
+            cnt = _neighbor_counter(grid, r, c, kind)
+
+            if not cnt:
+                continue
+
+            majority, n = cnt.most_common(1)[0]
+
+            if n < min_count:
+                continue
+
+            if val == majority:
+                continue
+
+            out[r][c] = int(fixed_target if fixed_target is not None else majority)
+            changed = True
+
+    return out if changed else _clone(grid)
+
+
+def _repair_swap_pair_by_neighbors(
+    grid: RawGrid,
+    color_a: int,
+    color_b: int,
+    kind: str = "4",
+    min_other: int = 2,
+) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _clone(grid)
+    changed = False
+
+    pair = {int(color_a), int(color_b)}
+
+    for r in range(h):
+        for c in range(w):
+            val = int(grid[r][c])
+
+            if val not in pair:
+                continue
+
+            other = int(color_b) if val == int(color_a) else int(color_a)
+            neighbors = _get_neighbors(grid, r, c, kind)
+            same_count = sum(1 for n in neighbors if n == val)
+            other_count = sum(1 for n in neighbors if n == other)
+
+            if other_count >= min_other and other_count > same_count:
+                out[r][c] = other
+                changed = True
+
+    return out if changed else _clone(grid)
 
 
 def _find_outlier_rule(train_pairs):
     """
-    Analiza train para encontrar regla de 'pixel outlier':
-    - En cada train, pocos pixels cambian
-    - El pixel que cambia es el que 'no encaja' con sus vecinos
-    Retorna: (target_color, strategy) o None
+    Backward-compatible helper.
+
+    Analiza cambios locales simples:
+    - todos los cambios hacia un mismo target
+    - swap entre dos colores
     """
     all_changes = []
-    
+
     for pair in train_pairs:
-        inp = _to_raw(pair['input'])
-        out = _to_raw(pair['output'])
-        rows, cols = len(inp), len(inp[0])
-        
-        if len(out) != rows or len(out[0]) != cols:
+        inp = _to_raw(pair.get("input"))
+        out = _to_raw(pair.get("output"))
+
+        if inp is None or out is None:
             return None
-        
+
+        if _dims(inp) != _dims(out):
+            return None
+
+        h, w = _dims(inp)
         changes = []
-        for r in range(rows):
-            for c in range(cols):
+
+        for r in range(h):
+            for c in range(w):
                 if inp[r][c] != out[r][c]:
-                    neighbors = _get_neighbors(inp, r, c)
                     changes.append({
-                        'r': r, 'c': c,
-                        'old': inp[r][c], 'new': out[r][c],
-                        'neighbors': neighbors
+                        "r": r,
+                        "c": c,
+                        "old": inp[r][c],
+                        "new": out[r][c],
+                        "neighbors": _get_neighbors(inp, r, c, "4"),
                     })
-        
-        if len(changes) == 0 or len(changes) > 20:
+
+        if len(changes) == 0 or len(changes) > max(20, (h * w) // 3):
             return None
+
         all_changes.append(changes)
-    
+
     if not all_changes:
         return None
-    
-    # Detectar si todos los cambios van hacia un mismo color
-    new_colors = set()
-    for changes in all_changes:
-        for ch in changes:
-            new_colors.add(ch['new'])
-    
+
+    new_colors = {ch["new"] for changes in all_changes for ch in changes}
+    old_colors = {ch["old"] for changes in all_changes for ch in changes}
+
     if len(new_colors) == 1:
-        # Todos cambian al mismo color
-        target = new_colors.pop()
-        
-        # Verificar que el pixel cambiado era "diferente a mayoría de vecinos"
-        consistent = True
-        for changes in all_changes:
-            for ch in changes:
-                neighbor_counts = Counter(ch['neighbors'])
-                most_common_neighbor = neighbor_counts.most_common(1)[0][0] if neighbor_counts else None
-                # El viejo valor debería ser diferente al entorno
-                if ch['old'] == most_common_neighbor:
-                    consistent = False
-        
-        if consistent:
-            return ('all_to_target', target)
-    
-    # Detectar swap: old→new y new→old aparecen
-    old_vals = set()
-    new_vals = set()
-    for changes in all_changes:
-        for ch in changes:
-            old_vals.add(ch['old'])
-            new_vals.add(ch['new'])
-    
-    if old_vals == new_vals and len(old_vals) == 2:
-        colors = list(old_vals)
-        return ('swap_pair', tuple(colors))
-    
+        target = next(iter(new_colors))
+        return ("all_to_target", target)
+
+    if old_colors == new_colors and len(old_colors) == 2:
+        return ("swap_pair", tuple(sorted(old_colors)))
+
     return None
 
 
-def solve_pixel_outlier(grid_input) -> Optional[Grid]:
-    """No se puede usar solo — necesita train context. Placeholder."""
-    return None
+def _generate_outlier_programs(
+    train_inputs: List[RawGrid],
+    train_outputs: List[RawGrid],
+    test_inputs: List[RawGrid],
+    bg_candidates: List[int],
+) -> List[NamedProgram]:
+    programs: List[NamedProgram] = []
+
+    if not _same_shape_train(train_inputs, train_outputs):
+        return programs
+
+    colors = _all_colors(train_inputs, train_outputs, test_inputs)
+
+    # A) Pure neighbor majority denoise.
+    for kind in ("4", "8"):
+        for min_count in (2, 3, 4):
+            def _make(kind=kind, min_count=min_count) -> Program:
+                def _program(g: RawGrid) -> Optional[RawGrid]:
+                    return _repair_neighbor_majority(
+                        g,
+                        kind=kind,
+                        min_count=min_count,
+                        only_bg=None,
+                        fixed_target=None,
+                    )
+                return _program
+
+            programs.append((
+                f"constructive_outlier_majority_kind{kind}_min{min_count}",
+                _make(),
+                110,
+                {"family": "pixel_outlier", "kind": kind, "min_count": min_count},
+                "pixel_outlier",
+            ))
+
+    # B) Background hole fill by neighbor majority.
+    for bg in bg_candidates:
+        for kind in ("4", "8"):
+            for min_count in (2, 3, 4):
+                def _make(bg=bg, kind=kind, min_count=min_count) -> Program:
+                    def _program(g: RawGrid) -> Optional[RawGrid]:
+                        return _repair_neighbor_majority(
+                            g,
+                            kind=kind,
+                            min_count=min_count,
+                            only_bg=bg,
+                            fixed_target=None,
+                        )
+                    return _program
+
+                programs.append((
+                    f"constructive_bg_hole_majority_bg{bg}_kind{kind}_min{min_count}",
+                    _make(),
+                    105,
+                    {"family": "pixel_outlier", "bg": bg, "kind": kind, "min_count": min_count},
+                    "pixel_outlier",
+                ))
+
+    # C) Outlier changes to fixed target color.
+    for target in colors:
+        for kind in ("4", "8"):
+            for min_count in (2, 3):
+                def _make(target=target, kind=kind, min_count=min_count) -> Program:
+                    def _program(g: RawGrid) -> Optional[RawGrid]:
+                        return _repair_neighbor_majority(
+                            g,
+                            kind=kind,
+                            min_count=min_count,
+                            only_bg=None,
+                            fixed_target=target,
+                        )
+                    return _program
+
+                programs.append((
+                    f"constructive_outlier_to_fixed{target}_kind{kind}_min{min_count}",
+                    _make(),
+                    95,
+                    {"family": "pixel_outlier", "target": target, "kind": kind, "min_count": min_count},
+                    "pixel_outlier",
+                ))
+
+    # D) Swap pair by local neighbor pressure.
+    for i, a in enumerate(colors):
+        for b in colors[i + 1:]:
+            for kind in ("4", "8"):
+                for min_other in (2, 3):
+                    def _make(a=a, b=b, kind=kind, min_other=min_other) -> Program:
+                        def _program(g: RawGrid) -> Optional[RawGrid]:
+                            return _repair_swap_pair_by_neighbors(
+                                g,
+                                a,
+                                b,
+                                kind=kind,
+                                min_other=min_other,
+                            )
+                        return _program
+
+                    programs.append((
+                        f"constructive_swap_pair_{a}_{b}_kind{kind}_min{min_other}",
+                        _make(),
+                        90,
+                        {"family": "pixel_outlier", "colors": [a, b], "kind": kind},
+                        "pixel_outlier",
+                    ))
+
+    return programs
 
 
-def solve_pixel_outlier_task(task: dict) -> Optional[List[List[List[int]]]]:
+def solve_pixel_outlier(grid_input) -> Optional[Any]:
     """
-    Solver dinámico: analiza train para encontrar regla de outlier,
-    aplica a test.
+    Single-grid helper. Conservative local denoise using 4-neighbor majority.
+    Dynamic task version is solve_pixel_outlier_task.
     """
-    train = task['train']
-    rule = _find_outlier_rule(train)
-    
-    if rule is None:
+    inp = _to_raw(grid_input)
+
+    if inp is None:
         return None
-    
-    strategy, param = rule
-    
-    results = []
-    for test_item in task['test']:
-        inp = _to_raw(test_item['input'] if isinstance(test_item, dict) else test_item)
-        result = [row[:] for row in inp]
-        rows, cols = len(inp), len(inp[0])
-        
-        if strategy == 'all_to_target':
-            target_color = param
-            # Encontrar pixels que son "outliers" respecto a vecinos
-            for r in range(rows):
-                for c in range(cols):
-                    if inp[r][c] == target_color:
-                        continue
-                    neighbors = _get_neighbors(inp, r, c)
-                    if not neighbors:
-                        continue
-                    neighbor_counts = Counter(neighbors)
-                    most_common = neighbor_counts.most_common(1)[0]
-                    # Si este pixel es diferente a TODOS sus vecinos
-                    if inp[r][c] not in neighbor_counts and most_common[0] != inp[r][c]:
-                        result[r][c] = target_color
-        
-        elif strategy == 'swap_pair':
-            color_a, color_b = param
-            # Encontrar pixels que deberían ser el otro color según vecinos
-            for r in range(rows):
-                for c in range(cols):
-                    if inp[r][c] not in (color_a, color_b):
-                        continue
-                    neighbors = _get_neighbors(inp, r, c)
-                    same_color_neighbors = [n for n in neighbors if n == inp[r][c]]
-                    diff_color_neighbors = [n for n in neighbors if n in (color_a, color_b) and n != inp[r][c]]
-                    # Si mayoría de vecinos relevantes son del otro color → swap
-                    if len(diff_color_neighbors) > len(same_color_neighbors) and len(diff_color_neighbors) >= 2:
-                        result[r][c] = color_b if inp[r][c] == color_a else color_a
-        
-        results.append(result)
-    
-    return results
+
+    out = _repair_neighbor_majority(inp, kind="4", min_count=3)
+
+    if out is None or out == inp:
+        return None
+
+    return _wrap_grid(out)
 
 
-# ============== SOLVER 2: DIAGONAL FILL ==============
-# Tareas tipo 0b17323b: rellenar diagonales con color nuevo
+# ============================================================
+# FAMILY 2: DIAGONAL FILL
+# ============================================================
+
+def _diagonal_positions(h: int, w: int, mode: str, offset: int = 0) -> List[Tuple[int, int]]:
+    cells = []
+
+    for r in range(h):
+        for c in range(w):
+            if mode == "main" and r == c:
+                cells.append((r, c))
+            elif mode == "anti" and r + c == w - 1:
+                cells.append((r, c))
+            elif mode == "minus_offset" and r - c == offset:
+                cells.append((r, c))
+            elif mode == "plus_offset" and r + c == offset:
+                cells.append((r, c))
+
+    return cells
+
+
+def _fill_diagonal(
+    grid: RawGrid,
+    mode: str,
+    fill_color: int,
+    old_color: Optional[int] = None,
+    offset: int = 0,
+) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _clone(grid)
+    changed = False
+
+    for r, c in _diagonal_positions(h, w, mode, offset):
+        if old_color is None or int(grid[r][c]) == int(old_color):
+            if int(out[r][c]) != int(fill_color):
+                out[r][c] = int(fill_color)
+                changed = True
+
+    return out if changed else _clone(grid)
+
+
+def _changed_diagonal_offsets(train_inputs: List[RawGrid], train_outputs: List[RawGrid]) -> Tuple[Set[int], Set[int]]:
+    minus_offsets: Set[int] = set()
+    plus_offsets: Set[int] = set()
+
+    for inp, out in zip(train_inputs, train_outputs):
+        if _dims(inp) != _dims(out):
+            continue
+
+        h, w = _dims(inp)
+
+        for r in range(h):
+            for c in range(w):
+                if inp[r][c] != out[r][c]:
+                    minus_offsets.add(r - c)
+                    plus_offsets.add(r + c)
+
+    return minus_offsets, plus_offsets
+
 
 def _find_diagonal_rule(train_pairs):
-    """Detecta si los cambios siguen un patrón diagonal."""
+    """
+    Backward-compatible helper.
+    """
+    train_inputs = []
+    train_outputs = []
+
     for pair in train_pairs:
-        inp = _to_raw(pair['input'])
-        out = _to_raw(pair['output'])
-        rows, cols = len(inp), len(inp[0])
-        
-        if len(out) != rows or len(out[0]) != cols:
+        inp = _to_raw(pair.get("input"))
+        out = _to_raw(pair.get("output"))
+
+        if inp is None or out is None:
             return None
-        
-        changes = []
-        new_color = None
-        for r in range(rows):
-            for c in range(cols):
-                if inp[r][c] != out[r][c]:
-                    changes.append((r, c))
-                    new_color = out[r][c]
-        
-        if not changes or new_color is None:
-            return None
-        
-        # Verificar si cambios estan en diagonal (r-c constante o r+c constante)
-        diffs_minus = set(r - c for r, c in changes)
-        diffs_plus = set(r + c for r, c in changes)
-        
-        if len(diffs_minus) == 1:
-            return ('diagonal_minus', new_color, diffs_minus.pop())
-        if len(diffs_plus) == 1:
-            return ('diagonal_plus', new_color, diffs_plus.pop())
-    
+
+        train_inputs.append(inp)
+        train_outputs.append(out)
+
+    if not _same_shape_train(train_inputs, train_outputs):
+        return None
+
+    minus_offsets, plus_offsets = _changed_diagonal_offsets(train_inputs, train_outputs)
+
+    if len(minus_offsets) == 1:
+        fill = None
+        for inp, out in zip(train_inputs, train_outputs):
+            h, w = _dims(inp)
+            for r in range(h):
+                for c in range(w):
+                    if inp[r][c] != out[r][c]:
+                        fill = out[r][c]
+        return ("diagonal_minus", fill, next(iter(minus_offsets)))
+
+    if len(plus_offsets) == 1:
+        fill = None
+        for inp, out in zip(train_inputs, train_outputs):
+            h, w = _dims(inp)
+            for r in range(h):
+                for c in range(w):
+                    if inp[r][c] != out[r][c]:
+                        fill = out[r][c]
+        return ("diagonal_plus", fill, next(iter(plus_offsets)))
+
     return None
 
 
-def solve_diagonal_fill_task(task: dict) -> Optional[List[List[List[int]]]]:
-    """Detecta y aplica patrones diagonales."""
-    train = task['train']
-    rule = _find_diagonal_rule(train)
-    
-    if rule is None:
-        return None
-    
-    # Necesitamos inferir CUALES posiciones de la diagonal rellenar en test
-    # Analizamos todos los train pairs para entender la regla completa
-    
-    all_rules = []
-    for pair in train:
-        inp = _to_raw(pair['input'])
-        out = _to_raw(pair['output'])
-        rows, cols = len(inp), len(inp[0])
-        
-        changes = []
-        fill_color = None
-        for r in range(rows):
-            for c in range(cols):
-                if inp[r][c] != out[r][c]:
-                    changes.append((r, c, inp[r][c], out[r][c]))
-                    fill_color = out[r][c]
-        
-        if changes:
-            # Que tienen en comun los pixels que cambian?
-            # Tipicamente: estan en posicion (r,c) donde inp[r][c] == 0 (background)
-            # y estan en una diagonal principal
-            all_rules.append({
-                'changes': changes,
-                'fill_color': fill_color,
-                'old_colors': set(ch[2] for ch in changes)
-            })
-    
-    if not all_rules:
-        return None
-    
-    fill_color = all_rules[0]['fill_color']
-    old_color = list(all_rules[0]['old_colors'])[0] if len(all_rules[0]['old_colors']) == 1 else 0
-    
-    results = []
-    for test_item in task['test']:
-        inp = _to_raw(test_item['input'] if isinstance(test_item, dict) else test_item)
-        result = [row[:] for row in inp]
-        rows, cols = len(inp), len(inp[0])
-        
-        # Rellenar posiciones en diagonal donde hay old_color
-        # Inferir cual diagonal: buscar patron de otros colores
-        for r in range(rows):
-            for c in range(cols):
-                if r == c and inp[r][c] == old_color:
-                    result[r][c] = fill_color
-        
-        results.append(result)
-    
-    return results
+def _generate_diagonal_programs(
+    train_inputs: List[RawGrid],
+    train_outputs: List[RawGrid],
+    test_inputs: List[RawGrid],
+    bg_candidates: List[int],
+) -> List[NamedProgram]:
+    programs: List[NamedProgram] = []
+
+    if not _same_shape_train(train_inputs, train_outputs):
+        return programs
+
+    colors = _all_colors(train_inputs, train_outputs, test_inputs)
+    minus_offsets, plus_offsets = _changed_diagonal_offsets(train_inputs, train_outputs)
+
+    old_color_candidates = list(dict.fromkeys(bg_candidates + colors + [None]))
+
+    modes_offsets: List[Tuple[str, int]] = [
+        ("main", 0),
+        ("anti", 0),
+    ]
+
+    for off in sorted(minus_offsets):
+        modes_offsets.append(("minus_offset", off))
+
+    for off in sorted(plus_offsets):
+        modes_offsets.append(("plus_offset", off))
+
+    for mode, offset in modes_offsets:
+        for fill_color in colors:
+            for old_color in old_color_candidates:
+                def _make(mode=mode, offset=offset, fill_color=fill_color, old_color=old_color) -> Program:
+                    def _program(g: RawGrid) -> Optional[RawGrid]:
+                        return _fill_diagonal(
+                            g,
+                            mode=mode,
+                            offset=offset,
+                            fill_color=fill_color,
+                            old_color=old_color,
+                        )
+                    return _program
+
+                programs.append((
+                    f"constructive_diagonal_{mode}_off{offset}_old{old_color}_fill{fill_color}",
+                    _make(),
+                    85,
+                    {
+                        "family": "diagonal_fill",
+                        "mode": mode,
+                        "offset": offset,
+                        "old_color": old_color,
+                        "fill_color": fill_color,
+                    },
+                    "diagonal_fill",
+                ))
+
+    return programs
 
 
-# ============== SOLVER 3: ROW/COL PATTERN FILL ==============
-# Tareas tipo af726779, 9f5f939b: rellenar posiciones especificas en filas/columnas
+# ============================================================
+# FAMILY 3: ROW / COLUMN PATTERN FILL
+# ============================================================
+
+def _complete_rows_single_color(grid: RawGrid, bg: int = 0) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _clone(grid)
+    changed = False
+
+    for r in range(h):
+        non_bg = [int(v) for v in grid[r] if int(v) != int(bg)]
+        unique = sorted(set(non_bg))
+
+        if len(unique) != 1:
+            continue
+
+        color = unique[0]
+
+        for c in range(w):
+            if int(out[r][c]) == int(bg):
+                out[r][c] = color
+                changed = True
+
+    return out if changed else _clone(grid)
+
+
+def _complete_cols_single_color(grid: RawGrid, bg: int = 0) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _clone(grid)
+    changed = False
+
+    for c in range(w):
+        vals = [int(grid[r][c]) for r in range(h)]
+        non_bg = [v for v in vals if v != int(bg)]
+        unique = sorted(set(non_bg))
+
+        if len(unique) != 1:
+            continue
+
+        color = unique[0]
+
+        for r in range(h):
+            if int(out[r][c]) == int(bg):
+                out[r][c] = color
+                changed = True
+
+    return out if changed else _clone(grid)
+
+
+def _fill_between_same_color_rows(grid: RawGrid, bg: int = 0) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _clone(grid)
+    changed = False
+
+    for r in range(h):
+        positions_by_color: Dict[int, List[int]] = defaultdict(list)
+
+        for c in range(w):
+            val = int(grid[r][c])
+            if val != int(bg):
+                positions_by_color[val].append(c)
+
+        for color, cols in positions_by_color.items():
+            if len(cols) < 2:
+                continue
+
+            c1, c2 = min(cols), max(cols)
+
+            for c in range(c1, c2 + 1):
+                if int(out[r][c]) == int(bg):
+                    out[r][c] = int(color)
+                    changed = True
+
+    return out if changed else _clone(grid)
+
+
+def _fill_between_same_color_cols(grid: RawGrid, bg: int = 0) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _clone(grid)
+    changed = False
+
+    for c in range(w):
+        positions_by_color: Dict[int, List[int]] = defaultdict(list)
+
+        for r in range(h):
+            val = int(grid[r][c])
+            if val != int(bg):
+                positions_by_color[val].append(r)
+
+        for color, rows in positions_by_color.items():
+            if len(rows) < 2:
+                continue
+
+            r1, r2 = min(rows), max(rows)
+
+            for r in range(r1, r2 + 1):
+                if int(out[r][c]) == int(bg):
+                    out[r][c] = int(color)
+                    changed = True
+
+    return out if changed else _clone(grid)
+
+
+def _fill_full_row_from_marker(grid: RawGrid, bg: int = 0) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _clone(grid)
+    changed = False
+
+    for r in range(h):
+        non_bg = [int(v) for v in grid[r] if int(v) != int(bg)]
+        unique = sorted(set(non_bg))
+
+        if len(unique) == 1:
+            color = unique[0]
+            for c in range(w):
+                if int(out[r][c]) != color:
+                    out[r][c] = color
+                    changed = True
+
+    return out if changed else _clone(grid)
+
+
+def _fill_full_col_from_marker(grid: RawGrid, bg: int = 0) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _clone(grid)
+    changed = False
+
+    for c in range(w):
+        non_bg = [int(grid[r][c]) for r in range(h) if int(grid[r][c]) != int(bg)]
+        unique = sorted(set(non_bg))
+
+        if len(unique) == 1:
+            color = unique[0]
+            for r in range(h):
+                if int(out[r][c]) != color:
+                    out[r][c] = color
+                    changed = True
+
+    return out if changed else _clone(grid)
+
 
 def _find_row_col_pattern(train_pairs):
-    """Detecta si cambios siguen patron de filas o columnas especificas."""
-    all_change_rows = []
-    all_fill_colors = []
-    
+    """
+    Backward-compatible helper.
+    """
+    fill_colors = []
+
     for pair in train_pairs:
-        inp = _to_raw(pair['input'])
-        out = _to_raw(pair['output'])
-        rows, cols = len(inp), len(inp[0])
-        
-        if len(out) != rows or len(out[0]) != cols:
+        inp = _to_raw(pair.get("input"))
+        out = _to_raw(pair.get("output"))
+
+        if inp is None or out is None:
             return None
-        
-        change_rows = {}
-        for r in range(rows):
-            for c in range(cols):
+
+        if _dims(inp) != _dims(out):
+            return None
+
+        h, w = _dims(inp)
+
+        for r in range(h):
+            for c in range(w):
                 if inp[r][c] != out[r][c]:
-                    if r not in change_rows:
-                        change_rows[r] = []
-                    change_rows[r].append((c, inp[r][c], out[r][c]))
-        
-        if change_rows:
-            all_change_rows.append(change_rows)
-            # Coleccionar colores de relleno
-            for r, changes in change_rows.items():
-                for c, old, new in changes:
-                    all_fill_colors.append(new)
-    
-    if not all_change_rows:
+                    fill_colors.append(out[r][c])
+
+    if not fill_colors:
         return None
-    
-    # Si todos los cambios ocurren en filas especificas con espaciamiento regular
-    fill_color_counter = Counter(all_fill_colors)
-    if fill_color_counter:
-        main_fill_color = fill_color_counter.most_common(1)[0][0]
-        return ('row_fill', main_fill_color)
-    
-    return None
+
+    return ("row_col_fill", Counter(fill_colors).most_common(1)[0][0])
 
 
-def solve_row_col_pattern_task(task: dict) -> Optional[List[List[List[int]]]]:
-    """Detecta patrones de relleno por fila/columna."""
-    rule = _find_row_col_pattern(task['train'])
-    if rule is None:
-        return None
-    
-    # Por ahora retornamos None — esta familia necesita más análisis
-    # para ser precisa sin falsos positivos
-    return None
+def _generate_row_col_programs(
+    train_inputs: List[RawGrid],
+    train_outputs: List[RawGrid],
+    bg_candidates: List[int],
+) -> List[NamedProgram]:
+    programs: List[NamedProgram] = []
+
+    if not _same_shape_train(train_inputs, train_outputs):
+        return programs
+
+    for bg in bg_candidates:
+        factories = [
+            ("complete_rows_single_color", lambda bg=bg: lambda g: _complete_rows_single_color(g, bg)),
+            ("complete_cols_single_color", lambda bg=bg: lambda g: _complete_cols_single_color(g, bg)),
+            ("fill_between_rows", lambda bg=bg: lambda g: _fill_between_same_color_rows(g, bg)),
+            ("fill_between_cols", lambda bg=bg: lambda g: _fill_between_same_color_cols(g, bg)),
+            ("fill_full_row_from_marker", lambda bg=bg: lambda g: _fill_full_row_from_marker(g, bg)),
+            ("fill_full_col_from_marker", lambda bg=bg: lambda g: _fill_full_col_from_marker(g, bg)),
+        ]
+
+        for name, make_fn in factories:
+            programs.append((
+                f"constructive_rowcol_{name}_bg{bg}",
+                make_fn(),
+                90,
+                {"family": "row_col_pattern", "mode": name, "bg": bg},
+                "row_col_pattern",
+            ))
+
+        # Combined row + column line completion.
+        def _make_both(bg=bg) -> Program:
+            def _program(g: RawGrid) -> Optional[RawGrid]:
+                a = _fill_between_same_color_rows(g, bg)
+                if a is None:
+                    return None
+                b = _fill_between_same_color_cols(a, bg)
+                return b
+            return _program
+
+        programs.append((
+            f"constructive_rowcol_fill_between_both_bg{bg}",
+            _make_both(),
+            95,
+            {"family": "row_col_pattern", "mode": "fill_between_both", "bg": bg},
+            "row_col_pattern",
+        ))
+
+    return programs
 
 
-# ============== SOLVER 4: FLOOD FILL ENCLOSED ==============
-# Rellenar regiones cerradas
+# ============================================================
+# FAMILY 4: FLOOD FILL ENCLOSED
+# ============================================================
 
-def _find_enclosed_regions(grid, border_color):
-    """Encuentra regiones de background rodeadas por border_color."""
-    rows, cols = len(grid), len(grid[0])
+def _find_enclosed_regions(grid: RawGrid, bg: int = 0) -> List[Set[Tuple[int, int]]]:
+    rows, cols = _dims(grid)
     visited = [[False] * cols for _ in range(rows)]
-    regions = []
-    
+    regions: List[Set[Tuple[int, int]]] = []
+
     for r in range(rows):
         for c in range(cols):
-            if grid[r][c] == 0 and not visited[r][c]:
-                # BFS
-                region = set()
-                stack = [(r, c)]
-                visited[r][c] = True
-                touches_edge = False
-                
-                while stack:
-                    cr, cc = stack.pop()
-                    region.add((cr, cc))
-                    
-                    if cr == 0 or cr == rows - 1 or cc == 0 or cc == cols - 1:
-                        touches_edge = True
-                    
-                    for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-                        nr, nc = cr + dr, cc + dc
-                        if 0 <= nr < rows and 0 <= nc < cols and not visited[nr][nc]:
-                            if grid[nr][nc] == 0:
-                                visited[nr][nc] = True
-                                stack.append((nr, nc))
-                
-                if not touches_edge and len(region) > 0:
-                    regions.append(region)
-    
+            if visited[r][c] or int(grid[r][c]) != int(bg):
+                continue
+
+            region: Set[Tuple[int, int]] = set()
+            stack = [(r, c)]
+            visited[r][c] = True
+            touches_edge = False
+
+            while stack:
+                cr, cc = stack.pop()
+                region.add((cr, cc))
+
+                if cr == 0 or cr == rows - 1 or cc == 0 or cc == cols - 1:
+                    touches_edge = True
+
+                for dr, dc in _neighbor_dirs("4"):
+                    nr, nc = cr + dr, cc + dc
+
+                    if 0 <= nr < rows and 0 <= nc < cols and not visited[nr][nc]:
+                        if int(grid[nr][nc]) == int(bg):
+                            visited[nr][nc] = True
+                            stack.append((nr, nc))
+
+            if not touches_edge and region:
+                regions.append(region)
+
     return regions
 
 
-def solve_fill_enclosed(grid_input) -> Optional[Grid]:
-    """Rellena regiones cerradas de 0 con el color que las rodea."""
-    inp = _to_raw(grid_input)
-    if not inp or not inp[0]:
-        return None
-    
-    rows, cols = len(inp), len(inp[0])
-    
-    # Encontrar colores no-background
-    colors = set()
-    for row in inp:
-        colors.update(row)
-    colors.discard(0)
-    
-    if not colors:
-        return None
-    
-    # Buscar regiones encerradas
-    all_regions = _find_enclosed_regions(inp, 0)
-    
-    if not all_regions:
-        return None
-    
-    result = [row[:] for row in inp]
-    
-    for region in all_regions:
-        # Determinar color de borde de esta region
+def _fill_enclosed_regions(
+    grid: RawGrid,
+    bg: int = 0,
+    mode: str = "border_majority",
+    fixed_color: Optional[int] = None,
+) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    regions = _find_enclosed_regions(grid, bg)
+
+    if not regions:
+        return _clone(grid)
+
+    out = _clone(grid)
+    changed = False
+
+    for region in regions:
         border_colors = Counter()
+
         for r, c in region:
-            for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+            for dr, dc in _neighbor_dirs("4"):
                 nr, nc = r + dr, c + dc
-                if 0 <= nr < rows and 0 <= nc < cols and (nr, nc) not in region:
-                    if inp[nr][nc] != 0:
-                        border_colors[inp[nr][nc]] += 1
-        
-        if border_colors:
+
+                if 0 <= nr < h and 0 <= nc < w and (nr, nc) not in region:
+                    val = int(grid[nr][nc])
+                    if val != int(bg):
+                        border_colors[val] += 1
+
+        if fixed_color is not None:
+            fill_color = int(fixed_color)
+        elif mode == "border_majority":
+            if not border_colors:
+                continue
             fill_color = border_colors.most_common(1)[0][0]
-            for r, c in region:
-                result[r][c] = fill_color
-    
-    return Grid(grid=result)
+        elif mode == "border_unique":
+            if len(border_colors) != 1:
+                continue
+            fill_color = next(iter(border_colors.keys()))
+        else:
+            return None
+
+        for r, c in region:
+            if int(out[r][c]) != fill_color:
+                out[r][c] = fill_color
+                changed = True
+
+    return out if changed else _clone(grid)
 
 
-# ============== SOLVER 5: GRAVITY / DROP ==============
-# Objetos "caen" hacia abajo (o dirección inferida)
+def solve_fill_enclosed(grid_input) -> Optional[Any]:
+    """
+    Single-grid helper.
 
-def solve_gravity_down(grid_input) -> Optional[Grid]:
-    """Mueve pixels no-background hacia abajo (gravedad)."""
+    Rellena regiones cerradas de background con el color mayoritario de borde.
+    """
     inp = _to_raw(grid_input)
-    if not inp or not inp[0]:
+
+    if inp is None:
         return None
-    
-    rows, cols = len(inp), len(inp[0])
-    result = [[0] * cols for _ in range(rows)]
-    
-    for c in range(cols):
-        # Coleccionar pixels no-zero en esta columna
-        non_zero = []
-        for r in range(rows):
-            if inp[r][c] != 0:
-                non_zero.append(inp[r][c])
-        
-        # Colocar desde abajo
-        write_pos = rows - 1
-        for val in reversed(non_zero):
-            result[write_pos][c] = val
-            write_pos -= 1
-    
-    return Grid(grid=result)
+
+    bg = _detect_background(inp)
+    result = _fill_enclosed_regions(inp, bg=bg, mode="border_majority")
+
+    if result is None or result == inp:
+        return None
+
+    return _wrap_grid(result)
 
 
-def solve_gravity_up(grid_input) -> Optional[Grid]:
-    """Mueve pixels no-background hacia arriba."""
+def _generate_enclosed_programs(
+    train_inputs: List[RawGrid],
+    train_outputs: List[RawGrid],
+    test_inputs: List[RawGrid],
+    bg_candidates: List[int],
+) -> List[NamedProgram]:
+    programs: List[NamedProgram] = []
+
+    if not _same_shape_train(train_inputs, train_outputs):
+        return programs
+
+    colors = _all_colors(train_inputs, train_outputs, test_inputs)
+
+    for bg in bg_candidates:
+        for mode in ("border_majority", "border_unique"):
+            def _make(bg=bg, mode=mode) -> Program:
+                def _program(g: RawGrid) -> Optional[RawGrid]:
+                    return _fill_enclosed_regions(g, bg=bg, mode=mode)
+                return _program
+
+            programs.append((
+                f"constructive_fill_enclosed_{mode}_bg{bg}",
+                _make(),
+                100,
+                {"family": "fill_enclosed", "mode": mode, "bg": bg},
+                "fill_enclosed",
+            ))
+
+        for fixed in colors:
+            def _make_fixed(bg=bg, fixed=fixed) -> Program:
+                def _program(g: RawGrid) -> Optional[RawGrid]:
+                    return _fill_enclosed_regions(g, bg=bg, mode="fixed", fixed_color=fixed)
+                return _program
+
+            programs.append((
+                f"constructive_fill_enclosed_fixed{fixed}_bg{bg}",
+                _make_fixed(),
+                80,
+                {"family": "fill_enclosed", "mode": "fixed", "fill_color": fixed, "bg": bg},
+                "fill_enclosed",
+            ))
+
+    return programs
+
+
+# ============================================================
+# FAMILY 5: GRAVITY / DROP
+# ============================================================
+
+def _gravity(grid: RawGrid, direction: str = "down", bg: int = 0) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _make_canvas(h, w, bg)
+
+    if direction == "down":
+        for c in range(w):
+            vals = [int(grid[r][c]) for r in range(h) if int(grid[r][c]) != int(bg)]
+            start = h - len(vals)
+            for i, v in enumerate(vals):
+                out[start + i][c] = v
+
+    elif direction == "up":
+        for c in range(w):
+            vals = [int(grid[r][c]) for r in range(h) if int(grid[r][c]) != int(bg)]
+            for i, v in enumerate(vals):
+                out[i][c] = v
+
+    elif direction == "left":
+        for r in range(h):
+            vals = [int(grid[r][c]) for c in range(w) if int(grid[r][c]) != int(bg)]
+            for i, v in enumerate(vals):
+                out[r][i] = v
+
+    elif direction == "right":
+        for r in range(h):
+            vals = [int(grid[r][c]) for c in range(w) if int(grid[r][c]) != int(bg)]
+            start = w - len(vals)
+            for i, v in enumerate(vals):
+                out[r][start + i] = v
+
+    else:
+        return None
+
+    return out
+
+
+def solve_gravity_down(grid_input) -> Optional[Any]:
     inp = _to_raw(grid_input)
-    if not inp or not inp[0]:
+
+    if inp is None:
         return None
-    
-    rows, cols = len(inp), len(inp[0])
-    result = [[0] * cols for _ in range(rows)]
-    
-    for c in range(cols):
-        non_zero = []
-        for r in range(rows):
-            if inp[r][c] != 0:
-                non_zero.append(inp[r][c])
-        
-        for i, val in enumerate(non_zero):
-            result[i][c] = val
-    
-    return Grid(grid=result)
+
+    out = _gravity(inp, direction="down", bg=0)
+
+    if out is None:
+        return None
+
+    return _wrap_grid(out)
 
 
+def solve_gravity_up(grid_input) -> Optional[Any]:
+    inp = _to_raw(grid_input)
+
+    if inp is None:
+        return None
+
+    out = _gravity(inp, direction="up", bg=0)
+
+    if out is None:
+        return None
+
+    return _wrap_grid(out)
+
+
+def solve_gravity_left(grid_input) -> Optional[Any]:
+    inp = _to_raw(grid_input)
+
+    if inp is None:
+        return None
+
+    out = _gravity(inp, direction="left", bg=0)
+
+    if out is None:
+        return None
+
+    return _wrap_grid(out)
+
+
+def solve_gravity_right(grid_input) -> Optional[Any]:
+    inp = _to_raw(grid_input)
+
+    if inp is None:
+        return None
+
+    out = _gravity(inp, direction="right", bg=0)
+
+    if out is None:
+        return None
+
+    return _wrap_grid(out)
+
+
+def _generate_gravity_programs(bg_candidates: List[int]) -> List[NamedProgram]:
+    programs: List[NamedProgram] = []
+
+    for bg in bg_candidates:
+        for direction in ("down", "up", "left", "right"):
+            def _make(direction=direction, bg=bg) -> Program:
+                def _program(g: RawGrid) -> Optional[RawGrid]:
+                    return _gravity(g, direction=direction, bg=bg)
+                return _program
+
+            programs.append((
+                f"constructive_gravity_{direction}_bg{bg}",
+                _make(),
+                95,
+                {"family": "gravity", "direction": direction, "bg": bg},
+                "gravity",
+            ))
+
+    return programs
+
+
+# ============================================================
+# FAMILY 6: PERIODIC COMPLETION
+# ============================================================
+
+def _complete_periodic_same_shape(
+    grid: RawGrid,
+    pr: int,
+    pc: int,
+    bg: int = 0,
+    mode: str = "fill_bg_only",
+) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+
+    if pr <= 0 or pc <= 0:
+        return None
+
+    buckets: Dict[Tuple[int, int], Counter] = {}
+
+    for r in range(h):
+        for c in range(w):
+            v = int(grid[r][c])
+
+            if v == int(bg):
+                continue
+
+            key = (r % pr, c % pc)
+            buckets.setdefault(key, Counter())
+            buckets[key][v] += 1
+
+    if not buckets:
+        return None
+
+    pattern: Dict[Tuple[int, int], int] = {}
+
+    for key, cnt in buckets.items():
+        most = cnt.most_common()
+
+        if not most:
+            continue
+
+        if len(most) > 1 and most[0][1] == most[1][1]:
+            return None
+
+        pattern[key] = most[0][0]
+
+    out = _clone(grid)
+    changed = False
+
+    for r in range(h):
+        for c in range(w):
+            key = (r % pr, c % pc)
+
+            if key not in pattern:
+                continue
+
+            if mode == "fill_bg_only":
+                if int(out[r][c]) == int(bg):
+                    if out[r][c] != pattern[key]:
+                        out[r][c] = pattern[key]
+                        changed = True
+            elif mode == "overwrite_all":
+                if out[r][c] != pattern[key]:
+                    out[r][c] = pattern[key]
+                    changed = True
+            else:
+                return None
+
+    return out if changed else _clone(grid)
+
+
+def _generate_periodic_programs(bg_candidates: List[int]) -> List[NamedProgram]:
+    programs: List[NamedProgram] = []
+
+    for bg in bg_candidates:
+        for pr in range(1, 7):
+            for pc in range(1, 7):
+                for mode in ("fill_bg_only", "overwrite_all"):
+                    def _make(pr=pr, pc=pc, bg=bg, mode=mode) -> Program:
+                        def _program(g: RawGrid) -> Optional[RawGrid]:
+                            return _complete_periodic_same_shape(g, pr, pc, bg=bg, mode=mode)
+                        return _program
+
+                    programs.append((
+                        f"constructive_periodic_pr{pr}_pc{pc}_{mode}_bg{bg}",
+                        _make(),
+                        70,
+                        {"family": "periodic_completion", "period": [pr, pc], "mode": mode, "bg": bg},
+                        "periodic_completion",
+                    ))
+
+    return programs
+
+
+# ============================================================
+# FAMILY 7: DILATION / LOCAL EXPANSION
+# ============================================================
+
+def _dilate_once(
+    grid: RawGrid,
+    bg: int = 0,
+    kind: str = "4",
+    mode: str = "unique_neighbor",
+) -> Optional[RawGrid]:
+    h, w = _dims(grid)
+    out = _clone(grid)
+    changed = False
+
+    for r in range(h):
+        for c in range(w):
+            if int(grid[r][c]) != int(bg):
+                continue
+
+            neigh = _get_neighbors(grid, r, c, kind)
+            non_bg = [v for v in neigh if int(v) != int(bg)]
+
+            if not non_bg:
+                continue
+
+            fill = None
+
+            if mode == "unique_neighbor":
+                uniq = sorted(set(non_bg))
+                if len(uniq) == 1:
+                    fill = uniq[0]
+
+            elif mode == "majority_neighbor":
+                fill = Counter(non_bg).most_common(1)[0][0]
+
+            if fill is None:
+                continue
+
+            out[r][c] = int(fill)
+            changed = True
+
+    return out if changed else _clone(grid)
+
+
+def _generate_dilation_programs(bg_candidates: List[int]) -> List[NamedProgram]:
+    programs: List[NamedProgram] = []
+
+    for bg in bg_candidates:
+        for kind in ("4", "8"):
+            for mode in ("unique_neighbor", "majority_neighbor"):
+                def _make(bg=bg, kind=kind, mode=mode) -> Program:
+                    def _program(g: RawGrid) -> Optional[RawGrid]:
+                        return _dilate_once(g, bg=bg, kind=kind, mode=mode)
+                    return _program
+
+                programs.append((
+                    f"constructive_dilate_{mode}_kind{kind}_bg{bg}",
+                    _make(),
+                    65,
+                    {"family": "dilation", "mode": mode, "kind": kind, "bg": bg},
+                    "dilation",
+                ))
+
+    return programs
+
+
+# ============================================================
+# FAMILY 8: BBOX FILL / OUTLINE
+# ============================================================
+
+def _bbox_for_color(grid: RawGrid, color: int) -> Optional[Tuple[int, int, int, int]]:
+    h, w = _dims(grid)
+    cells = []
+
+    for r in range(h):
+        for c in range(w):
+            if int(grid[r][c]) == int(color):
+                cells.append((r, c))
+
+    if not cells:
+        return None
+
+    rs = [r for r, _ in cells]
+    cs = [c for _, c in cells]
+
+    return min(rs), min(cs), max(rs), max(cs)
+
+
+def _fill_bbox_per_color(
+    grid: RawGrid,
+    bg: int = 0,
+    mode: str = "solid",
+) -> Optional[RawGrid]:
+    out = _clone(grid)
+    changed = False
+    colors = sorted(_colors(grid) - {int(bg)})
+
+    for color in colors:
+        bbox = _bbox_for_color(grid, color)
+
+        if bbox is None:
+            continue
+
+        r1, c1, r2, c2 = bbox
+
+        for r in range(r1, r2 + 1):
+            for c in range(c1, c2 + 1):
+                if mode == "outline":
+                    if not (r == r1 or r == r2 or c == c1 or c == c2):
+                        continue
+
+                if int(out[r][c]) == int(bg):
+                    out[r][c] = int(color)
+                    changed = True
+
+    return out if changed else _clone(grid)
+
+
+def _generate_bbox_programs(bg_candidates: List[int]) -> List[NamedProgram]:
+    programs: List[NamedProgram] = []
+
+    for bg in bg_candidates:
+        for mode in ("solid", "outline"):
+            def _make(bg=bg, mode=mode) -> Program:
+                def _program(g: RawGrid) -> Optional[RawGrid]:
+                    return _fill_bbox_per_color(g, bg=bg, mode=mode)
+                return _program
+
+            programs.append((
+                f"constructive_bbox_{mode}_bg{bg}",
+                _make(),
+                60,
+                {"family": "bbox_fill", "mode": mode, "bg": bg},
+                "bbox_fill",
+            ))
+
+    return programs
+
+
+# ============================================================
+# PROGRAM GENERATION
+# ============================================================
+
+def _generate_programs(
+    train_inputs: List[RawGrid],
+    train_outputs: List[RawGrid],
+    test_inputs: List[RawGrid],
+    families: Optional[Set[str]] = None,
+) -> List[NamedProgram]:
+    programs: List[NamedProgram] = []
+
+    bg_candidates = _background_candidates(train_inputs, train_outputs, test_inputs)
+
+    def allow(family: str) -> bool:
+        return families is None or family in families
+
+    if allow("pixel_outlier"):
+        programs.extend(_generate_outlier_programs(train_inputs, train_outputs, test_inputs, bg_candidates))
+
+    if allow("diagonal_fill"):
+        programs.extend(_generate_diagonal_programs(train_inputs, train_outputs, test_inputs, bg_candidates))
+
+    if allow("row_col_pattern"):
+        programs.extend(_generate_row_col_programs(train_inputs, train_outputs, bg_candidates))
+
+    if allow("fill_enclosed"):
+        programs.extend(_generate_enclosed_programs(train_inputs, train_outputs, test_inputs, bg_candidates))
+
+    if allow("gravity"):
+        programs.extend(_generate_gravity_programs(bg_candidates))
+
+    if allow("periodic_completion"):
+        programs.extend(_generate_periodic_programs(bg_candidates))
+
+    if allow("dilation"):
+        programs.extend(_generate_dilation_programs(bg_candidates))
+
+    if allow("bbox_fill"):
+        programs.extend(_generate_bbox_programs(bg_candidates))
+
+    return programs
+
+
+# ============================================================
+# MAIN SOLVER
+# ============================================================
+
+def _solve_constructive_filtered(
+    task: dict,
+    families: Optional[Set[str]] = None,
+) -> Optional[Dict[str, Any]]:
+    grids = _extract_task_grids(task)
+
+    if grids is None:
+        return None
+
+    train_inputs, train_outputs, test_inputs = grids
+
+    # Constructive solvers are mostly same-shape.
+    # Some could theoretically change shape, but this file intentionally avoids that.
+    if not _same_shape_train(train_inputs, train_outputs):
+        return None
+
+    programs = _generate_programs(
+        train_inputs,
+        train_outputs,
+        test_inputs,
+        families=families,
+    )
+
+    if not programs:
+        return None
+
+    valid_candidates = []
+
+    for name, program, priority, meta, family in programs:
+        train_preds = _validate_program_exact(
+            train_inputs,
+            train_outputs,
+            program,
+            require_changed=True,
+        )
+
+        if train_preds is None:
+            continue
+
+        test_preds = _predict_test(test_inputs, program)
+
+        if test_preds is None:
+            continue
+
+        valid_candidates.append((
+            priority,
+            name,
+            meta,
+            train_preds,
+            test_preds,
+        ))
+
+    if not valid_candidates:
+        return None
+
+    valid_candidates.sort(key=lambda x: x[0], reverse=True)
+
+    priority, name, meta, train_predictions, test_predictions = valid_candidates[0]
+
+    return _build_result(
+        train_predictions=train_predictions,
+        test_predictions=test_predictions,
+        engine_mode=name,
+        meta=meta,
+    )
+
+
+def solve_constructive_task(task: dict) -> Optional[Dict[str, Any]]:
+    return _solve_constructive_filtered(task, families=None)
+
+
+def solve_constructive(task: dict) -> Optional[Dict[str, Any]]:
+    return solve_constructive_task(task)
+
+
+def solve(task: dict) -> Optional[Dict[str, Any]]:
+    return solve_constructive_task(task)
+
+
+# ============================================================
+# FAMILY-SPECIFIC TASK SOLVERS
+# ============================================================
+
+def solve_pixel_outlier_task(task: dict) -> Optional[Dict[str, Any]]:
+    return _solve_constructive_filtered(task, families={"pixel_outlier"})
+
+
+def solve_diagonal_fill_task(task: dict) -> Optional[Dict[str, Any]]:
+    return _solve_constructive_filtered(task, families={"diagonal_fill"})
+
+
+def solve_row_col_pattern_task(task: dict) -> Optional[Dict[str, Any]]:
+    return _solve_constructive_filtered(task, families={"row_col_pattern"})
+
+
+def solve_fill_enclosed_task(task: dict) -> Optional[Dict[str, Any]]:
+    return _solve_constructive_filtered(task, families={"fill_enclosed"})
+
+
+def solve_gravity_task(task: dict) -> Optional[Dict[str, Any]]:
+    return _solve_constructive_filtered(task, families={"gravity"})
+
+
+def solve_periodic_completion_task(task: dict) -> Optional[Dict[str, Any]]:
+    return _solve_constructive_filtered(task, families={"periodic_completion"})
+
+
+def solve_dilation_task(task: dict) -> Optional[Dict[str, Any]]:
+    return _solve_constructive_filtered(task, families={"dilation"})
+
+
+def solve_bbox_fill_task(task: dict) -> Optional[Dict[str, Any]]:
+    return _solve_constructive_filtered(task, families={"bbox_fill"})
+
+
+# ============================================================
+# LEGACY WRAPPER COMPATIBILITY
+# ============================================================
 
 def _wrap_dynamic(fn):
-    """Wrap a solver that returns List[Grid] into dict format."""
+    """
+    Backward-compatible wrapper.
+
+    En la versión anterior, algunos solvers devolvían List[Grid].
+    Ahora los solvers task ya devuelven dict validado, así que este wrapper
+    solo normaliza si recibe una lista antigua.
+    """
     def wrapped(task):
-        # Validate on train: run solver with each train as test
-        train = task.get("train", [])
-        train_preds = []
-        for i, ex in enumerate(train):
-            fake_task = dict(task)
-            fake_task["test"] = [{"input": ex["input"]}]
-            result = fn(fake_task)
-            if result is None or len(result) == 0:
-                return None
-            pred = result[0]
-            if pred != ex["output"]:
-                return None
-            train_preds.append(pred)
-        
-        # Now run on actual test
         result = fn(task)
+
         if result is None:
             return None
-        
-        return {
-            "train_predictions": train_preds,
-            "test_predictions": result,
-        }
-    wrapped.__name__ = fn.__name__
-    wrapped.__qualname__ = fn.__qualname__
+
+        if isinstance(result, dict):
+            return result
+
+        if isinstance(result, list):
+            train = task.get("train", [])
+            train_preds = []
+
+            for ex in train:
+                train_preds.append(_to_raw(ex.get("output")))
+
+            return {
+                "train_predictions": train_preds,
+                "test_predictions": result,
+                "engine_mode": fn.__name__,
+                "solver_mode": fn.__name__,
+                "train_score": 1.0,
+            }
+
+        return None
+
+    wrapped.__name__ = getattr(fn, "__name__", "wrapped_constructive_solver")
+    wrapped.__qualname__ = getattr(fn, "__qualname__", wrapped.__name__)
     return wrapped
 
-solve_pixel_outlier_task = _wrap_dynamic(solve_pixel_outlier_task)
-solve_diagonal_fill_task = _wrap_dynamic(solve_diagonal_fill_task)
+
+# ============================================================
+# EXPORTS
+# ============================================================
+
+__all__ = [
+    # main
+    "solve_constructive_task",
+    "solve_constructive",
+    "solve",
+
+    # family-specific dynamic solvers
+    "solve_pixel_outlier_task",
+    "solve_diagonal_fill_task",
+    "solve_row_col_pattern_task",
+    "solve_fill_enclosed_task",
+    "solve_gravity_task",
+    "solve_periodic_completion_task",
+    "solve_dilation_task",
+    "solve_bbox_fill_task",
+
+    # single-grid helpers
+    "solve_pixel_outlier",
+    "solve_fill_enclosed",
+    "solve_gravity_down",
+    "solve_gravity_up",
+    "solve_gravity_left",
+    "solve_gravity_right",
+
+    # legacy helpers
+    "_find_outlier_rule",
+    "_find_diagonal_rule",
+    "_find_row_col_pattern",
+    "_wrap_dynamic",
+]

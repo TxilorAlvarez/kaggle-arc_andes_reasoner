@@ -1,0 +1,1285 @@
+"""
+src/ensemble/__init__.py
+
+ANDES REASONER ensemble principal.
+
+Flujo recomendado:
+1. profile -> routing -> scheduling
+2. dynamic solvers especializados
+3. static solvers validados contra train
+4. composiciones static->static
+5. DSL normal/agresivo
+6. mejores parciales
+7. fallback por familia
+8. identity/zero fallback
+
+Correcciones clave:
+- _score_dynamic acepta dict y List[Grid].
+- DSL ya no corre antes que los solvers especializados.
+- attempt_2 usa partial_cache + solvers alternativos + fallback familiar.
+- Se evita correr wrappers DSL dentro del bloque dynamic normal.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from typing import Any, Dict, List, Optional, Tuple, Callable
+
+from src.task_profile import profile_task
+from src.family_router import route_families
+from src.candidate_scheduler import schedule_candidates
+from src.solver_registry import get_solver_name, get_solver_meta
+
+
+_DSL_AVAILABLE = False
+_solve_task_dsl = None
+_solve_dsl_aggressive = None
+_solve_with_dsl_multi = None
+
+try:
+    from src.dsl.search import solve_task_dsl, solve_dsl_aggressive, solve_with_dsl_multi
+
+    _solve_task_dsl = solve_task_dsl
+    _solve_dsl_aggressive = solve_dsl_aggressive
+    _solve_with_dsl_multi = solve_with_dsl_multi
+    _DSL_AVAILABLE = True
+except Exception:
+    pass
+
+
+Grid = List[List[int]]
+
+
+# ============================================================
+# GRID UTILITIES
+# ============================================================
+
+def _raw(grid: Any) -> Optional[Grid]:
+    """
+    Normaliza Grid, np.array, dict {"grid": ...}, formato submission
+    {"attempt_1": ...}, o lista cruda a List[List[int]].
+    """
+    if grid is None:
+        return None
+
+    if isinstance(grid, dict):
+        if "attempt_1" in grid:
+            grid = grid["attempt_1"]
+        elif "grid" in grid:
+            grid = grid["grid"]
+        elif "output" in grid:
+            grid = grid["output"]
+        elif "input" in grid:
+            grid = grid["input"]
+        else:
+            return None
+
+    if hasattr(grid, "grid"):
+        grid = grid.grid
+
+    if hasattr(grid, "tolist"):
+        grid = grid.tolist()
+
+    if isinstance(grid, (list, tuple)):
+        try:
+            return [[int(c) for c in row] for row in grid]
+        except Exception:
+            return None
+
+    return None
+
+
+def _eq(a: Any, b: Any) -> bool:
+    a = _raw(a)
+    b = _raw(b)
+
+    if a is None or b is None:
+        return False
+
+    if len(a) != len(b):
+        return False
+
+    if len(a) == 0:
+        return False
+
+    if len(a[0]) != len(b[0]):
+        return False
+
+    return all(list(ra) == list(rb) for ra, rb in zip(a, b))
+
+
+def _valid(g: Any) -> bool:
+    g = _raw(g)
+
+    if g is None:
+        return False
+
+    if not isinstance(g, list) or len(g) == 0:
+        return False
+
+    if not isinstance(g[0], list) or len(g[0]) == 0:
+        return False
+
+    w = len(g[0])
+    if w == 0:
+        return False
+
+    for row in g:
+        if not isinstance(row, list):
+            return False
+        if len(row) != w:
+            return False
+
+    return True
+
+
+def _valid_nontrivial(g: Any) -> bool:
+    g = _raw(g)
+
+    if not _valid(g):
+        return False
+
+    if len(g) == 1 and len(g[0]) == 1:
+        return False
+
+    return True
+
+
+def _solver_name(fn: Callable) -> str:
+    try:
+        return get_solver_name(fn)
+    except Exception:
+        return getattr(fn, "__name__", str(fn))
+
+
+def _test_input(pair: Any) -> Optional[Grid]:
+    if isinstance(pair, dict):
+        return _raw(pair.get("input"))
+    return _raw(pair)
+
+
+def _is_dsl_name(name: str) -> bool:
+    lname = str(name).lower()
+    return "dsl" in lname
+
+
+def _looks_dynamic_solver(name: str) -> bool:
+    lname = str(name).lower()
+
+    if lname.endswith("_task"):
+        return True
+
+    if "_task_" in lname:
+        return True
+
+    if "dynamic" in lname:
+        return True
+
+    if "dsl" in lname:
+        return True
+
+    if name in {
+        "solve_grid_overlay_dynamic",
+        "solve_program_synthesis",
+        "solve_pixel_diff_rule",
+        "rule_learner_solve",
+        "solve_mask_ops_task",
+        "solve_geometry_task",
+    }:
+        return True
+
+    return False
+
+
+def _extract_test_predictions(result: Any, task: dict) -> Optional[List[Grid]]:
+    """
+    Normaliza salida de solver dinámico.
+
+    Soporta:
+    - List[Grid]
+    - [{"attempt_1": grid, "attempt_2": grid}, ...]
+    - {"test_predictions": List[Grid]}
+    - {"predictions": List[Grid]}
+    - {"test_preds": List[Grid]}
+    - {"solutions": List[Grid]}
+    """
+    if result is None:
+        return None
+
+    n_test = len(task.get("test", []))
+
+    if isinstance(result, dict):
+        if "test_predictions" in result:
+            preds = result.get("test_predictions")
+        elif "predictions" in result:
+            preds = result.get("predictions")
+        elif "test_preds" in result:
+            preds = result.get("test_preds")
+        elif "solutions" in result:
+            preds = result.get("solutions")
+        else:
+            return None
+    else:
+        preds = result
+
+    if not isinstance(preds, (list, tuple)):
+        return None
+
+    if len(preds) != n_test:
+        return None
+
+    out = []
+    for p in preds:
+        rp = _raw(p)
+        if not _valid(rp):
+            return None
+        out.append(rp)
+
+    return out or None
+
+
+# ============================================================
+# TRAIN VALIDATION HELPERS
+# ============================================================
+
+def _identity_validates_train(task: dict) -> bool:
+    for pair in task.get("train", []):
+        inp = _raw(pair.get("input"))
+        out = _raw(pair.get("output"))
+
+        if inp is None or out is None:
+            return False
+
+        if not _eq(inp, out):
+            return False
+
+    return True
+
+
+def _score_dsl(dsl_result: Any, task: dict) -> Tuple[bool, float]:
+    """
+    Evalúa resultado DSL usando train_predictions.
+    """
+    if not isinstance(dsl_result, dict):
+        return False, 0.0
+
+    train_preds = (
+        dsl_result.get("train_predictions")
+        or dsl_result.get("train_preds")
+        or []
+    )
+
+    train_pairs = task.get("train", [])
+
+    if not train_preds or not train_pairs:
+        return False, 0.0
+
+    n = min(len(train_preds), len(train_pairs))
+
+    if n == 0:
+        return False, 0.0
+
+    correct = sum(
+        1 for i in range(n)
+        if _eq(_raw(train_preds[i]), _raw(train_pairs[i].get("output")))
+    )
+
+    frac = correct / n
+
+    return frac == 1.0, frac
+
+
+def _dsl_test_preds(dsl_result: Any, task: dict) -> Optional[List[Grid]]:
+    """
+    Extrae test_predictions de un resultado DSL.
+    """
+    return _extract_test_predictions(dsl_result, task)
+
+
+def _score_static(fn: Callable, task: dict) -> Tuple[bool, float]:
+    """
+    Evalúa solver estático Grid -> Grid contra todos los train.
+    """
+    train = task.get("train", [])
+
+    if not train:
+        return False, 0.0
+
+    correct = 0
+
+    for pair in train:
+        inp = _raw(pair.get("input"))
+        out = _raw(pair.get("output"))
+
+        if inp is None or out is None:
+            continue
+
+        try:
+            pred = fn(inp)
+
+            if _eq(pred, out):
+                correct += 1
+
+        except Exception:
+            pass
+
+    frac = correct / len(train)
+
+    return frac == 1.0, frac
+
+
+def _apply_static_to_test(fn: Callable, task: dict) -> Optional[List[Grid]]:
+    results = []
+
+    for pair in task.get("test", []):
+        inp = _test_input(pair)
+
+        if inp is None:
+            return None
+
+        try:
+            pred = _raw(fn(inp))
+
+            if not _valid(pred):
+                return None
+
+            results.append(pred)
+
+        except Exception:
+            return None
+
+    return results or None
+
+
+def _score_dynamic(fn: Callable, task: dict) -> Tuple[bool, float, Optional[List[Grid]]]:
+    """
+    Evalúa solver dinámico.
+
+    Soporta dos contratos:
+
+    A) Engine solver:
+       devuelve dict con:
+         - train_predictions
+         - test_predictions
+
+    B) Task-level solver clásico:
+       valida internamente train y devuelve directamente List[Grid] para test.
+
+    Esto es crítico porque muchos solvers dinámicos del repo devuelven List[Grid],
+    no dict.
+    """
+    try:
+        result = fn(task)
+    except Exception:
+        return False, 0.0, None
+
+    if result is None:
+        return False, 0.0, None
+
+    test_preds = _extract_test_predictions(result, task)
+
+    # Caso A: resultado tipo dict.
+    if isinstance(result, dict):
+        train_preds = (
+            result.get("train_predictions")
+            or result.get("train_preds")
+            or []
+        )
+
+        train_pairs = task.get("train", [])
+
+        if train_preds and train_pairs:
+            n = min(len(train_preds), len(train_pairs))
+
+            if n == 0:
+                return False, 0.0, test_preds
+
+            correct = sum(
+                1 for i in range(n)
+                if _eq(_raw(train_preds[i]), _raw(train_pairs[i].get("output")))
+            )
+
+            frac = correct / n
+
+            if frac < 1.0:
+                return False, frac, test_preds
+
+            return True, frac, test_preds
+
+        # Dict sin train_predictions pero con predicciones válidas.
+        # Se asume que el solver ya validó internamente.
+        if test_preds is not None:
+            return True, 1.0, test_preds
+
+        return False, 0.0, None
+
+    # Caso B: List[Grid] directo.
+    # Se asume que el solver task-level validó internamente contra train.
+    if test_preds is not None:
+        return True, 1.0, test_preds
+
+    return False, 0.0, None
+
+
+# ============================================================
+# COMPOSITION HELPERS
+# ============================================================
+
+def _score_composition(
+    f_fn: Callable,
+    g_fn: Callable,
+    task: dict,
+) -> Tuple[bool, float]:
+    """
+    Evalúa composición f(g(input)) contra train.
+    """
+    train = task.get("train", [])
+
+    if not train:
+        return False, 0.0
+
+    correct = 0
+
+    for pair in train:
+        inp = _raw(pair.get("input"))
+        out = _raw(pair.get("output"))
+
+        if inp is None or out is None:
+            continue
+
+        try:
+            intermediate = _raw(g_fn(inp))
+
+            if intermediate is None:
+                continue
+
+            pred = f_fn(intermediate)
+
+            if _eq(pred, out):
+                correct += 1
+
+        except Exception:
+            pass
+
+    frac = correct / len(train)
+
+    return frac == 1.0, frac
+
+
+def _apply_composition_to_test(
+    f_fn: Callable,
+    g_fn: Callable,
+    task: dict,
+) -> Optional[List[Grid]]:
+    results = []
+
+    for pair in task.get("test", []):
+        inp = _test_input(pair)
+
+        if inp is None:
+            return None
+
+        try:
+            intermediate = _raw(g_fn(inp))
+
+            if intermediate is None:
+                return None
+
+            pred = _raw(f_fn(intermediate))
+
+            if not _valid(pred):
+                return None
+
+            results.append(pred)
+
+        except Exception:
+            return None
+
+    return results or None
+
+
+# ============================================================
+# FALLBACK HELPERS
+# ============================================================
+
+def _crop_to_content(grid: Grid) -> Optional[Grid]:
+    if not grid or not grid[0]:
+        return None
+
+    rows = len(grid)
+    cols = len(grid[0])
+
+    min_r, max_r = rows, -1
+    min_c, max_c = cols, -1
+
+    for r in range(rows):
+        for c in range(cols):
+            if grid[r][c] != 0:
+                min_r = min(min_r, r)
+                max_r = max(max_r, r)
+                min_c = min(min_c, c)
+                max_c = max(max_c, c)
+
+    if max_r < 0:
+        return None
+
+    return [row[min_c:max_c + 1] for row in grid[min_r:max_r + 1]]
+
+
+def _extract_interior(grid: Grid) -> Optional[Grid]:
+    if not grid or len(grid) < 3 or len(grid[0]) < 3:
+        return None
+
+    return [row[1:-1] for row in grid[1:-1]]
+
+
+def _scale_grid(grid: Grid, factor: int) -> Grid:
+    result = []
+
+    for row in grid:
+        new_row = []
+
+        for v in row:
+            new_row.extend([v] * factor)
+
+        for _ in range(factor):
+            result.append(list(new_row))
+
+    return result
+
+
+def _family_aware_fallback(
+    task: dict,
+    profile: dict,
+    routing: dict,
+) -> Tuple[Optional[List[Grid]], str]:
+    """
+    Fallback conservador por familia.
+    Solo se usa al final o para attempt_2.
+    """
+    top_family = routing.get("top_family", "")
+    test_inputs = [_test_input(ex) for ex in task.get("test", [])]
+
+    if not test_inputs:
+        return None, ""
+
+    # Extraction / Compression
+    if top_family in ("compression", "extraction"):
+        results = []
+
+        for inp in test_inputs:
+            if inp is None:
+                results.append(None)
+                continue
+
+            cropped = _crop_to_content(inp)
+
+            if cropped and _valid(cropped):
+                results.append(cropped)
+            else:
+                results.append(None)
+
+        if all(r is not None for r in results):
+            return results, "fallback_crop_content"
+
+    # Frame
+    if top_family == "frame":
+        results = []
+
+        for inp in test_inputs:
+            if inp is None:
+                results.append(None)
+                continue
+
+            interior = _extract_interior(inp)
+
+            if interior and _valid(interior):
+                results.append(interior)
+            else:
+                results.append(None)
+
+        if all(r is not None for r in results):
+            return results, "fallback_frame_interior"
+
+    # Expansion / Scale
+    if top_family in ("expansion", "scale"):
+        sf = profile.get("scale_factor")
+
+        if isinstance(sf, int) and 2 <= sf <= 5:
+            results = []
+
+            for inp in test_inputs:
+                if inp is None:
+                    results.append(None)
+                    continue
+
+                results.append(_scale_grid(inp, sf))
+
+            if all(r is not None for r in results):
+                return results, f"fallback_scale_{sf}x"
+
+    # Mask
+    if top_family == "mask":
+        results = []
+
+        for inp in test_inputs:
+            if inp is None:
+                results.append(None)
+                continue
+
+            cropped = _crop_to_content(inp)
+
+            if cropped and _valid(cropped):
+                results.append(cropped)
+            elif _valid(inp):
+                results.append(inp)
+            else:
+                results.append(None)
+
+        if all(r is not None for r in results):
+            return results, "fallback_mask_crop"
+
+    # Safe identity-ish families
+    if top_family in (
+        "color_contextual",
+        "shape_preserving",
+        "pattern",
+        "outlier",
+        "object_relation",
+        "correspondence",
+        "projection",
+        "dsl",
+    ):
+        results = []
+
+        for inp in test_inputs:
+            if inp and _valid(inp):
+                results.append(inp)
+            else:
+                results.append(None)
+
+        if all(r is not None for r in results):
+            return results, "fallback_identity_family"
+
+    return None, ""
+
+
+# ============================================================
+# ATTEMPT 2 STRATEGY
+# ============================================================
+
+def _find_attempt_2(
+    task: dict,
+    a1: List[Grid],
+    ranked_solvers: list,
+    partial_cache: Optional[List[Tuple[List[Grid], str]]] = None,
+    max_try: int = 25,
+    profile: Optional[Dict[str, Any]] = None,
+    routing: Optional[Dict[str, Any]] = None,
+) -> List[Grid]:
+    """
+    Busca attempt_2 diferente de attempt_1.
+
+    Prioridad:
+    1. partial_cache ya calculado.
+    2. solvers alternativos rankeados.
+    3. fallback por familia.
+    """
+    n_test = len(task.get("test", []))
+
+    # 1. Partial cache
+    if partial_cache:
+        for preds, name in partial_cache:
+            if preds and len(preds) == n_test:
+                if any(
+                    not _eq(preds[i], a1[i])
+                    for i in range(min(len(preds), len(a1)))
+                ):
+                    return preds
+
+    # 2. Ranked solvers
+    tried = 0
+
+    for item in ranked_solvers:
+        if tried >= max_try:
+            break
+
+        tried += 1
+
+        explicit_mode = None
+
+        if isinstance(item, tuple):
+            if len(item) >= 4:
+                _, fn, name, explicit_mode = item[:4]
+            elif len(item) >= 3:
+                _, fn, name = item[:3]
+            elif len(item) >= 2:
+                _, fn = item[:2]
+                name = _solver_name(fn)
+            else:
+                continue
+        else:
+            fn = item
+            name = _solver_name(fn)
+
+        try:
+            mode = explicit_mode
+
+            if mode not in {"static", "dynamic"}:
+                meta = get_solver_meta(name)
+                mode = meta.get("mode")
+
+            if mode not in {"static", "dynamic"}:
+                mode = "dynamic" if _looks_dynamic_solver(name) else "static"
+
+            preds = None
+
+            if mode == "static":
+                ok, frac = _score_static(fn, task)
+
+                # Attempt_2 puede ser algo más laxo, pero no demasiado.
+                if ok or frac >= 0.50:
+                    preds = _apply_static_to_test(fn, task)
+
+            else:
+                ok, frac, dyn_preds = _score_dynamic(fn, task)
+
+                if dyn_preds:
+                    preds = dyn_preds
+
+            if preds and len(preds) == n_test:
+                if any(
+                    not _eq(preds[i], a1[i])
+                    for i in range(min(len(preds), len(a1)))
+                ):
+                    return preds
+
+        except Exception:
+            pass
+
+    # 3. Family fallback
+    if profile is not None and routing is not None:
+        try:
+            fb_preds, fb_name = _family_aware_fallback(task, profile, routing)
+
+            if fb_preds and len(fb_preds) == n_test:
+                if any(
+                    not _eq(fb_preds[i], a1[i])
+                    for i in range(min(len(fb_preds), len(a1)))
+                ):
+                    return fb_preds
+
+        except Exception:
+            pass
+
+    return a1
+
+
+# ============================================================
+# OUTPUT FORMAT
+# ============================================================
+
+def _fmt(a1: List[Grid], a2: List[Grid], n: int) -> List[Dict]:
+    fb = [[0]]
+    preds = []
+
+    for i in range(n):
+        g1 = (_raw(a1[i]) if a1 and i < len(a1) else None) or fb
+        g2 = (_raw(a2[i]) if a2 and i < len(a2) else None) or g1
+
+        preds.append({
+            "attempt_1": g1,
+            "attempt_2": g2,
+        })
+
+    return preds
+
+
+# ============================================================
+# DSL RUNNER
+# ============================================================
+
+def _run_dsl_candidates(
+    task: dict,
+) -> Tuple[
+    Optional[List[Grid]],
+    Optional[str],
+    float,
+    Optional[List[Grid]],
+    Optional[str],
+]:
+    """
+    Ejecuta DSL y devuelve:
+      exact_preds, exact_name, best_partial_frac, partial_preds, partial_name
+    """
+    if not _DSL_AVAILABLE:
+        return None, None, 0.0, None, None
+
+    if os.environ.get("ARC_FAST_MODE", "0") == "1":
+        return None, None, 0.0, None, None
+
+    best_partial_preds = None
+    best_partial_name = None
+    best_partial_frac = 0.0
+
+    dsl_calls = []
+
+    if _solve_task_dsl is not None:
+        dsl_calls.append(("dsl", _solve_task_dsl))
+
+    if _solve_with_dsl_multi is not None:
+        dsl_calls.append(("dsl_multi", _solve_with_dsl_multi))
+
+    if _solve_dsl_aggressive is not None:
+        dsl_calls.append(("dsl_aggressive", _solve_dsl_aggressive))
+
+    for default_name, fn in dsl_calls:
+        try:
+            result = fn(task)
+            ok, frac = _score_dsl(result, task)
+            preds = _dsl_test_preds(result, task)
+
+            if ok and preds:
+                prog = None
+                if isinstance(result, dict):
+                    prog = result.get("program")
+
+                if isinstance(prog, list) and prog:
+                    name = str(prog[0])
+                else:
+                    name = default_name
+
+                return preds, name, frac, best_partial_preds, best_partial_name
+
+            if preds and frac > best_partial_frac:
+                best_partial_preds = preds
+                best_partial_name = default_name
+                best_partial_frac = frac
+
+        except Exception:
+            pass
+
+    return None, None, best_partial_frac, best_partial_preds, best_partial_name
+
+
+# ============================================================
+# MAIN SOLVE FUNCTION
+# ============================================================
+
+def solve_task(
+    task: dict,
+    solvers: list,
+    dynamic_solvers: list,
+    solver_stats: dict,
+    use_routing: bool = True,
+    max_static: int = 90,
+    max_dynamic: int = 50,
+    max_compositions: int = 500,
+    return_meta: bool = False,
+) -> Any:
+    t0 = time.time()
+    n_test = max(len(task.get("test", [])), 1)
+
+    meta: Dict[str, Any] = {
+        "best_solver_name": None,
+        "best_type": "fallback",
+        "dsl_used": False,
+        "elapsed_ms": 0.0,
+        "routing_used": False,
+        "top_family": None,
+        "routed_families": [],
+        "profiler_families": [],
+        "profiler_subfamilies": [],
+        "color_mapping_type": "unknown",
+        "scale_factor": None,
+        "executed_solvers": [],
+        "partial_candidates": [],
+    }
+
+    partial_cache: List[Tuple[List[Grid], str]] = []
+
+    def _mark_executed(name: str) -> None:
+        if name not in meta["executed_solvers"]:
+            meta["executed_solvers"].append(name)
+
+    def _ret(preds, mtype, mname, dsl=False):
+        meta["best_type"] = mtype
+        meta["best_solver_name"] = mname
+        meta["dsl_used"] = dsl
+        meta["elapsed_ms"] = (time.time() - t0) * 1000
+        return (preds, meta) if return_meta else preds
+
+    # ========================================================
+    # PASO 0: PROFILE + ROUTE + SCHEDULE
+    # ========================================================
+    profile: Dict[str, Any] = {}
+    routing: Dict[str, Any] = {}
+    static_ranked = []
+    dynamic_ranked = []
+    compositions_ranked = []
+
+    if use_routing:
+        try:
+            profile = profile_task(task)
+            routing = route_families(profile, solver_stats=solver_stats)
+
+            schedule = schedule_candidates(
+                static_solvers=solvers,
+                dynamic_solvers=dynamic_solvers,
+                profile=profile,
+                routing=routing,
+                solver_stats=solver_stats,
+                max_static=max_static,
+                max_dynamic=max_dynamic,
+                max_compositions=max_compositions,
+            )
+
+            static_ranked = schedule.get("static_ranked", [])
+            dynamic_ranked = schedule.get("dynamic_ranked", [])
+            compositions_ranked = schedule.get("compositions_ranked", [])
+
+            meta["routing_used"] = True
+            meta["top_family"] = routing.get("top_family")
+            meta["routed_families"] = profile.get("families", [])
+            meta["profiler_families"] = profile.get("families", [])
+            meta["profiler_subfamilies"] = profile.get("subfamilies", [])
+            meta["color_mapping_type"] = profile.get("color_mapping_type", "unknown")
+            meta["scale_factor"] = profile.get("scale_factor")
+
+        except Exception:
+            pass
+
+    if not static_ranked:
+        static_ranked = [(0.0, fn, _solver_name(fn)) for fn in solvers]
+
+    if not dynamic_ranked:
+        dynamic_ranked = [(0.0, fn, _solver_name(fn)) for fn in dynamic_solvers]
+
+    # Separar DSL wrappers de dinámicos normales.
+    dynamic_main_ranked = [
+        item for item in dynamic_ranked
+        if len(item) >= 3 and not _is_dsl_name(item[2])
+    ]
+
+    dynamic_dsl_ranked = [
+        item for item in dynamic_ranked
+        if len(item) >= 3 and _is_dsl_name(item[2])
+    ]
+
+    static_ranked_tagged = [
+        (score, fn, name, "static")
+        for score, fn, name in static_ranked
+    ]
+
+    dynamic_main_ranked_tagged = [
+        (score, fn, name, "dynamic")
+        for score, fn, name in dynamic_main_ranked
+    ]
+
+    dynamic_dsl_ranked_tagged = [
+        (score, fn, name, "dynamic")
+        for score, fn, name in dynamic_dsl_ranked
+    ]
+
+    # Para attempt_2: primero candidatos especializados, luego estáticos, DSL al final.
+    all_ranked = (
+        dynamic_main_ranked_tagged
+        + static_ranked_tagged
+        + dynamic_dsl_ranked_tagged
+    )
+
+    # ========================================================
+    # PASO 1: DYNAMIC SOLVERS ESPECIALIZADOS
+    # ========================================================
+    best_d_preds = None
+    best_d_name = None
+    best_d_frac = 0.0
+
+    for score, fn, name in dynamic_main_ranked[:max_dynamic]:
+        _mark_executed(name)
+
+        try:
+            ok, frac, test_preds = _score_dynamic(fn, task)
+        except Exception:
+            continue
+
+        if test_preds is not None and len(test_preds) == len(task.get("test", [])):
+            partial_cache.append((test_preds, name))
+
+            meta["partial_candidates"].append({
+                "name": name,
+                "type": "dynamic",
+                "frac": frac,
+            })
+
+        if ok and test_preds is not None:
+            a2 = _find_attempt_2(
+                task,
+                test_preds,
+                all_ranked,
+                partial_cache,
+                max_try=25,
+                profile=profile,
+                routing=routing,
+            )
+
+            return _ret(_fmt(test_preds, a2, n_test), "dynamic", name)
+
+        if test_preds is not None and frac > best_d_frac:
+            best_d_preds = test_preds
+            best_d_name = name
+            best_d_frac = frac
+
+    # ========================================================
+    # PASO 2: STATIC SOLVERS VALIDADOS
+    # ========================================================
+    best_s_preds = None
+    best_s_name = None
+    best_s_frac = 0.0
+
+    for score, fn, name in static_ranked[:max_static]:
+        _mark_executed(name)
+
+        try:
+            ok, frac = _score_static(fn, task)
+        except Exception:
+            continue
+
+        if ok:
+            preds = _apply_static_to_test(fn, task)
+
+            if preds:
+                a2 = _find_attempt_2(
+                    task,
+                    preds,
+                    all_ranked,
+                    partial_cache,
+                    max_try=25,
+                    profile=profile,
+                    routing=routing,
+                )
+
+                return _ret(_fmt(preds, a2, n_test), "static", name)
+
+        elif frac > best_s_frac:
+            preds = _apply_static_to_test(fn, task)
+
+            if preds:
+                best_s_preds = preds
+                best_s_name = name
+                best_s_frac = frac
+
+                meta["partial_candidates"].append({
+                    "name": name,
+                    "type": "static",
+                    "frac": frac,
+                })
+
+    # ========================================================
+    # PASO 3: COMPOSITIONS
+    # ========================================================
+    best_c_preds = None
+    best_c_name = None
+    best_c_frac = max(best_s_frac, best_d_frac)
+
+    for comp in compositions_ranked[:max_compositions]:
+        comp_score, f_fn, g_fn, f_name, g_name = comp
+        comp_name = f"{f_name}|{g_name}"
+
+        _mark_executed(comp_name)
+
+        try:
+            ok, frac = _score_composition(f_fn, g_fn, task)
+        except Exception:
+            continue
+
+        if ok:
+            preds = _apply_composition_to_test(f_fn, g_fn, task)
+
+            if preds:
+                a2 = _find_attempt_2(
+                    task,
+                    preds,
+                    all_ranked,
+                    partial_cache,
+                    max_try=15,
+                    profile=profile,
+                    routing=routing,
+                )
+
+                return _ret(_fmt(preds, a2, n_test), "composition", comp_name)
+
+        elif frac > best_c_frac:
+            preds = _apply_composition_to_test(f_fn, g_fn, task)
+
+            if preds:
+                best_c_preds = preds
+                best_c_name = comp_name
+                best_c_frac = frac
+
+                meta["partial_candidates"].append({
+                    "name": comp_name,
+                    "type": "composition",
+                    "frac": frac,
+                })
+
+    # ========================================================
+    # PASO 4: DSL
+    # ========================================================
+    dsl_candidate = None
+    dsl_name = None
+    dsl_frac = 0.0
+
+    exact_dsl_preds, exact_dsl_name, dsl_frac, dsl_candidate, dsl_name = _run_dsl_candidates(task)
+
+    if exact_dsl_preds:
+        a2 = _find_attempt_2(
+            task,
+            exact_dsl_preds,
+            all_ranked,
+            partial_cache,
+            max_try=20,
+            profile=profile,
+            routing=routing,
+        )
+
+        return _ret(_fmt(exact_dsl_preds, a2, n_test), "dsl", exact_dsl_name, dsl=True)
+
+    # Ejecutar wrappers DSL que hayan venido en dynamic_solvers, pero recién ahora.
+    if os.environ.get("ARC_FAST_MODE", "0") != "1":
+        for score, fn, name in dynamic_dsl_ranked[:10]:
+            _mark_executed(name)
+
+            try:
+                ok, frac, test_preds = _score_dynamic(fn, task)
+            except Exception:
+                continue
+
+            if ok and test_preds is not None:
+                a2 = _find_attempt_2(
+                    task,
+                    test_preds,
+                    all_ranked,
+                    partial_cache,
+                    max_try=20,
+                    profile=profile,
+                    routing=routing,
+                )
+
+                return _ret(_fmt(test_preds, a2, n_test), "dsl_dynamic", name, dsl=True)
+
+            if test_preds is not None and frac > dsl_frac:
+                dsl_candidate = test_preds
+                dsl_name = name
+                dsl_frac = frac
+
+                meta["partial_candidates"].append({
+                    "name": name,
+                    "type": "dsl_partial",
+                    "frac": frac,
+                })
+
+    # ========================================================
+    # PASO 5: BEST PARTIAL
+    # ========================================================
+    candidates = []
+
+    if best_d_preds is not None:
+        candidates.append((best_d_preds, best_d_name, best_d_frac, "dynamic_partial"))
+
+    if best_s_preds is not None:
+        candidates.append((best_s_preds, best_s_name, best_s_frac, "static_partial"))
+
+    if best_c_preds is not None:
+        candidates.append((best_c_preds, best_c_name, best_c_frac, "composition_partial"))
+
+    if dsl_candidate is not None:
+        candidates.append((dsl_candidate, dsl_name, dsl_frac, "dsl_partial"))
+
+    valid_candidates = [
+        (p, n, f, t)
+        for p, n, f, t in candidates
+        if p is not None
+        and len(p) == len(task.get("test", []))
+        and all(_valid(g) for g in p)
+    ]
+
+    # Penalización suave al DSL parcial.
+    def _partial_key(item):
+        preds, name, frac, mtype = item
+        penalty = 0.0
+
+        if "dsl" in str(mtype):
+            penalty += 0.10
+
+        if "static" in str(mtype):
+            penalty += 0.03
+
+        return frac - penalty
+
+    valid_candidates.sort(key=_partial_key, reverse=True)
+
+    for preds, name, frac, mtype in valid_candidates:
+        a2 = _find_attempt_2(
+            task,
+            preds,
+            all_ranked,
+            partial_cache,
+            max_try=15,
+            profile=profile,
+            routing=routing,
+        )
+
+        return _ret(_fmt(preds, a2, n_test), mtype, name)
+
+    # ========================================================
+    # PASO 6: FAMILY-AWARE FALLBACK
+    # ========================================================
+    if routing:
+        fb_preds, fb_name = _family_aware_fallback(task, profile, routing)
+
+        if fb_preds and len(fb_preds) == len(task.get("test", [])):
+            return _ret(_fmt(fb_preds, fb_preds, n_test), fb_name, fb_name)
+
+    # ========================================================
+    # PASO 7: IDENTITY FALLBACK
+    # ========================================================
+    if _identity_validates_train(task):
+        fb_preds = []
+
+        for ex in task.get("test", []):
+            inp = _test_input(ex)
+
+            if inp and _valid(inp):
+                fb_preds.append(inp)
+            else:
+                fb_preds.append([[0]])
+
+        return _ret(
+            _fmt(fb_preds, fb_preds, n_test),
+            "fallback_identity",
+            "identity_fallback",
+        )
+
+    # ========================================================
+    # PASO 8: ZERO SHAPE FALLBACK
+    # ========================================================
+    zero_fb = []
+
+    for pair in task.get("test", []):
+        inp = _test_input(pair)
+
+        if inp and len(inp) > 0 and len(inp[0]) > 0:
+            zero_fb.append([[0 for _ in row] for row in inp])
+        else:
+            zero_fb.append([[0]])
+
+    return _ret(
+        _fmt(zero_fb, zero_fb, n_test),
+        "fallback_zero_shape",
+        "zero_shape_fallback",
+    )
+
+
+__all__ = ["solve_task"]

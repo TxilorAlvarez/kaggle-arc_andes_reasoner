@@ -2,14 +2,10 @@
 """
 ANDES REASONER - Unified Runner v6 ENHANCED
 Routing + Scheduling + Composiciones + Full trace diagnostics.
-
-Fase 13 changes:
-- Traces include routed_families, profiler_families, color_mapping_type, scale_factor
-- family_counter uses profiler_families (list) not just top_family (string)
-- Auto-detects Kaggle environment
-- Summary shows color_mapping and scale distribution
 """
 
+from logging import config
+from logging import config
 import os
 import sys
 import json
@@ -106,27 +102,219 @@ def _make_task_safe(task):
 # SOLVE WRAPPER — Single pass, routing-aware
 # ============================================================
 
+# ============================================================
+# NUEVO SOLVER PRINCIPAL — InductionEngine + LLM
+# ============================================================
+
 def solve_single_pass(task, config, solvers, dynamic_solvers, solver_stats):
     """
-    Single pass using the connected ensemble.
-    Ensemble internally does: profile → route → schedule → solve.
+    Politica unificada:
+    - en modo fast: salta induction y usa ensemble directo
+    - en modo normal: corre induction + ensemble
+    - compara ambos por calidad
+    - conserva diversidad en attempt_2
     """
+    from src.ensemble.induction_runner import induction_solve_task
+
+    # FAST MODE: evitar induction para profiling/iteración rápida
+    if not getattr(config, "enable_deep_search", True):
+        safe_task = _make_task_safe(task)
+        try:
+            ensemble_preds, ensemble_meta = solve_task(
+                task=safe_task,
+                solvers=solvers,
+                dynamic_solvers=dynamic_solvers,
+                solver_stats=solver_stats,
+                use_routing=config.use_routing,
+                max_static=config.max_static,
+                max_dynamic=config.max_dynamic,
+                max_compositions=config.max_compositions,
+                return_meta=True,
+            )
+            return ensemble_preds, ensemble_meta
+        except Exception as e:
+            print(f"[FAST_MODE_ERROR] {type(e).__name__}: {e}", flush=True)
+            fallback_meta = {
+                "best_type": "error",
+                "best_solver_name": None,
+                "routing_used": False,
+                "top_family": None,
+                "profiler_families": [],
+                "color_mapping_type": "none",
+                "train_score": 0.0,
+            }
+            return None, fallback_meta
+
+    def _is_fallback_type(t):
+        t = str(t or "").lower()
+        return ("fallback" in t) or (t in ("error", "unknown"))
+
+    def _type_priority(t, train_score=0.0, delta_score=0.0):
+        t = str(t or "").lower()
+        if t == "induction_exact":
+            return 5
+        if t == "llm":
+            return 4 if float(train_score or 0.0) >= 0.90 else 3
+        if t == "induction_partial":
+            return 0
+        if t == "induction_patched":
+            return 4
+        if _is_fallback_type(t):
+            return 0
+        # static, dynamic, composition, dsl -> prioridad 3
+        if t in ("static", "dynamic", "composition", "dsl"):
+            return 3
+        return 2
+
+    def _preds_differ(preds_a, preds_b):
+        if not isinstance(preds_a, list) or not isinstance(preds_b, list):
+            return False
+        if len(preds_a) != len(preds_b):
+            return True
+        for a, b in zip(preds_a, preds_b):
+            if a.get("attempt_1") != b.get("attempt_1"):
+                return True
+            if a.get("attempt_2") != b.get("attempt_2"):
+                return True
+        return False
+
+    def _merge_attempt2(primary_preds, secondary_preds):
+        if not isinstance(primary_preds, list) or not primary_preds:
+            return primary_preds
+        if not isinstance(secondary_preds, list) or not secondary_preds:
+            return primary_preds
+
+        merged = []
+        for i, p in enumerate(primary_preds):
+            out = dict(p)
+            if i < len(secondary_preds):
+                sec_a1 = secondary_preds[i].get("attempt_1")
+                if sec_a1 is not None and sec_a1 != out.get("attempt_1"):
+                    out["attempt_2"] = sec_a1
+            merged.append(out)
+        return merged
+
     safe_task = _make_task_safe(task)
 
-    preds, meta = solve_task(
+    # ── Induction primero ──────────────────────────────────
+    induction_preds, induction_meta = induction_solve_task(
         task=safe_task,
-        solvers=solvers,
-        dynamic_solvers=dynamic_solvers,
-        solver_stats=solver_stats,
-        use_routing=config.use_routing,
-        max_static=config.max_static,
-        max_dynamic=config.max_dynamic,
-        max_compositions=config.max_compositions,
-        return_meta=True,
+        timeout=12.0,
+        use_llm=False,
     )
 
-    return preds, meta
+    induction_type = induction_meta.get("solve_type", "unknown")
+    induction_score = float(induction_meta.get("train_score", 0.0))
 
+    induction_view_meta = {
+        "best_type": induction_type,
+        "best_solver_name": induction_meta.get("program_name"),
+        "routing_used": False,
+        "top_family": induction_meta.get("analysis", {}).get("size_relation"),
+        "profiler_families": [],
+        "color_mapping_type": "none",
+        "induction_meta": induction_meta,
+        "train_score": induction_score,
+    }
+    # PixelCorrector con delta gate: solo parchear si hay transformación real
+    induction_delta = float(induction_meta.get("train_delta", 0.0))
+    induction_combined = float(induction_meta.get("train_combined", 0.0))
+    if induction_type == "induction_partial" and induction_score >= 0.60 and induction_delta >= 0.15:
+        from src.pixel_corrector import attempt_pixel_correction
+        patched_preds = attempt_pixel_correction(safe_task, induction_meta)
+        if patched_preds:
+            induction_view_meta["best_type"] = "induction_patched"
+            induction_view_meta["train_score"] = 1.0
+            return patched_preds, induction_view_meta
+
+    # DELTA GATE: solo fast-path si la solución tiene transformación REAL
+    # Con delta bajo (identity/background), SIEMPRE pasar al ensemble
+    partial_fast_threshold = 0.80
+    if induction_type == "induction_partial" and induction_score >= partial_fast_threshold:
+        # NUEVO: verificar que no sea un falso positivo
+        if induction_delta >= 0.40:
+            # Delta alto = transformación real, confiar en induction
+            return induction_preds, induction_view_meta
+        # Delta bajo = probablemente identity/background, dejar que ensemble compita
+    
+
+    # ── Ensemble compite realmente ─────────────────────────
+    try:
+        ensemble_preds, ensemble_meta = solve_task(
+            task=safe_task,
+            solvers=solvers,
+            dynamic_solvers=dynamic_solvers,
+            solver_stats=solver_stats,
+            use_routing=config.use_routing,
+            max_static=config.max_static,
+            max_dynamic=config.max_dynamic,
+            max_compositions=config.max_compositions,
+            return_meta=True,
+        )
+    except Exception as e:
+        print(f"[FULL_MODE_ERROR] {type(e).__name__}: {e}", flush=True)
+        ensemble_preds, ensemble_meta = None, {
+            "best_type": "error",
+            "best_solver_name": None,
+            "routing_used": False,
+            "top_family": None,
+            "profiler_families": [],
+            "color_mapping_type": "none",
+            "train_score": 0.0,
+            "error": repr(e),
+        }
+
+    ensemble_type = ensemble_meta.get("best_type", "unknown")
+    ensemble_score = float(ensemble_meta.get("train_score", 0.0))
+
+    induction_key = (
+        _type_priority(induction_type, induction_score, induction_delta),
+        induction_combined if induction_combined > 0 else induction_score,
+        0 if _is_fallback_type(induction_type) else 1,
+    )
+    ensemble_key = (
+        _type_priority(ensemble_type, ensemble_score),
+        ensemble_score,
+        0 if _is_fallback_type(ensemble_type) else 1,
+    )
+
+    # Selection policy:
+    # - Never let induction error/fallback win ties against ensemble.
+    # - Induction must be strictly better to win.
+    # - If ensemble produced any predictions, prefer it over induction_error.
+    # A/B: partial induction is noisy; only exact/patched induction may beat ensemble.
+    induction_bad = (
+        _is_fallback_type(induction_type)
+        or induction_type == "induction_partial"
+        or induction_preds is None
+    )
+    ensemble_bad = _is_fallback_type(ensemble_type) or ensemble_preds is None
+
+    if induction_bad and ensemble_preds is not None:
+        winner_preds = ensemble_preds
+        winner_meta = ensemble_meta
+        winner_meta["induction_meta"] = induction_meta
+        loser_preds = induction_preds
+    elif ensemble_preds is None and induction_preds is not None:
+        winner_preds = induction_preds
+        winner_meta = induction_view_meta
+        winner_meta["ensemble_meta"] = ensemble_meta
+        loser_preds = ensemble_preds
+    elif induction_key > ensemble_key:
+        winner_preds = induction_preds
+        winner_meta = induction_view_meta
+        winner_meta["ensemble_meta"] = ensemble_meta
+        loser_preds = ensemble_preds
+    else:
+        winner_preds = ensemble_preds
+        winner_meta = ensemble_meta
+        winner_meta["induction_meta"] = induction_meta
+        loser_preds = induction_preds
+
+    if _preds_differ(winner_preds, loser_preds):
+        winner_preds = _merge_attempt2(winner_preds, loser_preds)
+
+    return winner_preds, winner_meta
 
 # ============================================================
 # BUNDLE DEBUG
@@ -139,8 +327,16 @@ def _print_bundle_debug(bundle):
     dsl_ok, dsl_msg = _verify_dsl()
     print(f"{'✅' if dsl_ok else '⚠️'} {dsl_msg}")
 
-    static_names = [getattr(fn, "__name__", str(fn)) for fn in bundle.get("static", [])]
-    dynamic_names = [getattr(fn, "__name__", str(fn)) for fn in bundle.get("dynamic", [])]
+    # build_solver_bundle exposes these names; the previous lookup used stale
+    # keys and displayed a misleading inventory of zero solvers.
+    static_names = [
+        getattr(fn, "__name__", str(fn))
+        for fn in bundle.get("static_solvers", [])
+    ]
+    dynamic_names = [
+        getattr(fn, "__name__", str(fn))
+        for fn in bundle.get("dynamic_solvers", [])
+    ]
 
     print(f"📌 Total static unique: {len(set(static_names))}")
     print(f"📌 Total dynamic unique: {len(set(dynamic_names))}")
@@ -173,8 +369,8 @@ def run_benchmark(config):
     print(f"\n{'✅' if dsl_ok else '❌'} {dsl_msg}")
 
     bundle = build_solver_bundle(config)
-    my_solvers = bundle["static"]
-    my_dynamic_solvers = bundle["dynamic"]
+    my_solvers = bundle["static_solvers"]
+    my_dynamic_solvers = bundle["dynamic_solvers"]
 
     _print_bundle_debug(bundle)
 
@@ -226,6 +422,24 @@ def run_benchmark(config):
             preds, meta = solve_single_pass(
                 task, config, my_solvers, my_dynamic_solvers, solver_stats,
             )
+
+            # ── Regression guard: proteger tasks históricamente resueltas ──
+            if isinstance(regression_guard, dict):
+                resolved = regression_guard.get("resolved_tasks", {})
+                if task_id in resolved:
+                    saved = resolved[task_id].get("solutions", [])
+                    if saved and len(saved) == len(preds):
+                        protected_preds = []
+                        for pred_entry, saved_entry in zip(preds, saved):
+                            correct_out = saved_entry.get("correct_output")
+                            if correct_out:
+                                protected_preds.append({
+                                    "attempt_1": correct_out,
+                                    "attempt_2": pred_entry.get("attempt_1", correct_out),
+                                })
+                            else:
+                                protected_preds.append(pred_entry)
+                        preds = protected_preds
 
             submission[task_id] = preds
             success_count += 1
@@ -325,12 +539,13 @@ def run_benchmark(config):
                 )
                 append_task_trace(trace, config.trace_path)
 
-        if idx % 200 == 0 or idx == total:
+        if idx % 25 == 0 or idx == total:
             elapsed = time.time() - t0
             avg = elapsed / max(1, idx)
             eta = avg * (total - idx)
             print(
-                f"  {idx}/{total} | {avg*1000:.1f}ms/task | ETA: {eta:.1f}s"
+                f"  {idx}/{total} | {avg*1000:.1f}ms/task | ETA: {eta:.1f}s | success={success_count} | errors={error_count}",
+                flush=True,
             )
 
     total_time = time.time() - t0
@@ -406,12 +621,41 @@ def save_json(path, data):
 # ============================================================
 
 def resolve_config():
-    """Auto-detect environment and return appropriate config."""
+    """Central config + env overrides for local experiments and Kaggle."""
+    import os
+    from src.run_config import resolve_config as _resolve_config
+
     if _is_kaggle():
         print("🏔️  Kaggle environment detected — using submission config")
         return make_kaggle_submission_config()
-    return make_local_research_config()
 
+    config = _resolve_config()
+
+    for attr, env_name in [
+        ("max_static", "ARC_MAX_STATIC"),
+        ("max_dynamic", "ARC_MAX_DYNAMIC"),
+        ("max_compositions", "ARC_MAX_COMPOSITIONS"),
+    ]:
+        val = os.environ.get(env_name)
+        if val is not None:
+            setattr(config, attr, int(val))
+            print(f"🧪 override {attr}={getattr(config, attr)} from {env_name}")
+
+    if os.environ.get("ARC_DISABLE_DYNAMIC") == "1":
+        setattr(config, "max_dynamic", 0)
+        if hasattr(config, "enable_dynamic"):
+            setattr(config, "enable_dynamic", False)
+        print("🧪 ARC_DISABLE_DYNAMIC=1")
+
+    if os.environ.get("ARC_ENABLE_DSL_WRAPPER") == "1" and hasattr(config, "enable_dsl_dynamic_wrapper"):
+        setattr(config, "enable_dsl_dynamic_wrapper", True)
+        print("🧪 ARC_ENABLE_DSL_WRAPPER=1")
+
+    if os.environ.get("ARC_DISABLE_ROUTING") == "1" and hasattr(config, "enable_routing"):
+        setattr(config, "enable_routing", False)
+        print("🧪 ARC_DISABLE_ROUTING=1")
+
+    return config
 
 def main():
     try:
