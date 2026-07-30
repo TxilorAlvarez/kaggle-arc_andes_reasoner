@@ -174,27 +174,124 @@ class ConstraintProgramSynthesizer:
             parameters={"mapping": dict(mapping)},
         )
 
+    @staticmethod
+    def _translation_deltas(source: ARCObject, target_scene: SceneGraph) -> set[Tuple[int, int]]:
+        """Derive possible offsets from shape-preserving object correspondences.
+
+        This replaces the former O(grid_area²) blind enumeration.  A candidate
+        offset must be observed in every training example before it is tried.
+        """
+        deltas: set[Tuple[int, int]] = set()
+        for target in target_scene.objects4:
+            if target.shape != source.shape or target.color != source.color:
+                continue
+            deltas.add((target.anchor[0] - source.anchor[0], target.anchor[1] - source.anchor[1]))
+        return deltas
+
     def _translation_candidates(self, examples: Sequence[Tuple[Grid, Grid]]) -> Iterable[Program]:
         selectors = ("largest", "smallest", "topmost", "bottommost", "leftmost", "rightmost")
-        first_scene = extract_scene(examples[0][0])
-        limit = min(self.max_translation, max(first_scene.height, first_scene.width))
         for selector in selectors:
-            if _selector(first_scene.objects4, selector) is None:
-                continue
-            for dr in range(-limit, limit + 1):
-                for dc in range(-limit, limit + 1):
-                    if dr == 0 and dc == 0:
-                        continue
-                    for preserve_source in (False, True):
-                        def apply(grid: Grid, selector=selector, dr=dr, dc=dc, preserve_source=preserve_source) -> Grid:
-                            obj = _selector(extract_scene(grid).objects4, selector)
-                            return [] if obj is None else _render_object_motion(grid, obj, dr, dc, preserve_source)
-                        yield Program(
-                            name="object_translate_copy" if preserve_source else "object_translate",
-                            complexity=3,
-                            apply=apply,
-                            parameters={"selector": selector, "delta": (dr, dc), "preserve_source": preserve_source},
-                        )
+            common_deltas: Optional[set[Tuple[int, int]]] = None
+            for source, target in examples:
+                selected = _selector(extract_scene(source).objects4, selector)
+                if selected is None:
+                    common_deltas = set()
+                    break
+                deltas = self._translation_deltas(selected, extract_scene(target))
+                common_deltas = deltas if common_deltas is None else common_deltas & deltas
+            for dr, dc in sorted(common_deltas or set()):
+                if dr == 0 and dc == 0:
+                    continue
+                for preserve_source in (False, True):
+                    def apply(grid: Grid, selector=selector, dr=dr, dc=dc, preserve_source=preserve_source) -> Grid:
+                        obj = _selector(extract_scene(grid).objects4, selector)
+                        return [] if obj is None else _render_object_motion(grid, obj, dr, dc, preserve_source)
+                    yield Program(
+                        name="object_translate_copy" if preserve_source else "object_translate",
+                        complexity=3,
+                        apply=apply,
+                        parameters={"selector": selector, "delta": (dr, dc), "preserve_source": preserve_source},
+                    )
+
+    def _object_selection_candidates(self, examples: Sequence[Tuple[Grid, Grid]]) -> Iterable[Program]:
+        """Programs for exact object extraction, deletion, and recoloring."""
+        selectors = ("largest", "smallest", "topmost", "bottommost", "leftmost", "rightmost")
+        for selector in selectors:
+            def selected(grid: Grid, selector=selector) -> Optional[ARCObject]:
+                return _selector(extract_scene(grid).objects4, selector)
+
+            def keep_canvas(grid: Grid, selector=selector) -> Grid:
+                scene = extract_scene(grid)
+                obj = _selector(scene.objects4, selector)
+                if obj is None:
+                    return []
+                result = [[scene.background for _ in row] for row in grid]
+                for row, col in obj.cells:
+                    result[row][col] = obj.color
+                return result
+
+            def delete_selected(grid: Grid, selector=selector) -> Grid:
+                scene = extract_scene(grid)
+                obj = _selector(scene.objects4, selector)
+                if obj is None:
+                    return []
+                result = [list(row) for row in grid]
+                for row, col in obj.cells:
+                    result[row][col] = scene.background
+                return result
+
+            def crop_selected(grid: Grid, selector=selector) -> Grid:
+                scene = extract_scene(grid)
+                obj = _selector(scene.objects4, selector)
+                if obj is None:
+                    return []
+                r0, c0, r1, c1 = obj.bbox
+                return [row[c0:c1 + 1] for row in grid[r0:r1 + 1]]
+
+            yield Program("keep_selected_object", 2, keep_canvas, {"selector": selector})
+            yield Program("delete_selected_object", 2, delete_selected, {"selector": selector})
+            yield Program("crop_selected_object", 2, crop_selected, {"selector": selector})
+
+            recolor: Optional[int] = None
+            compatible = True
+            for source, target in examples:
+                obj = selected(source)
+                if obj is None or len(source) != len(target) or len(source[0]) != len(target[0]):
+                    compatible = False
+                    break
+                candidate_colors = {target[row][col] for row, col in obj.cells}
+                if len(candidate_colors) != 1:
+                    compatible = False
+                    break
+                candidate = next(iter(candidate_colors))
+                unchanged_elsewhere = all(
+                    source[row][col] == target[row][col]
+                    for row in range(len(source)) for col in range(len(source[0]))
+                    if (row, col) not in obj.cells
+                )
+                if not unchanged_elsewhere:
+                    compatible = False
+                    break
+                if recolor is None:
+                    recolor = candidate
+                elif recolor != candidate:
+                    compatible = False
+                    break
+            if compatible and recolor is not None:
+                def recolor_selected(grid: Grid, selector=selector, recolor=recolor) -> Grid:
+                    obj = _selector(extract_scene(grid).objects4, selector)
+                    if obj is None:
+                        return []
+                    result = [list(row) for row in grid]
+                    for row, col in obj.cells:
+                        result[row][col] = recolor
+                    return result
+                yield Program(
+                    "recolor_selected_object",
+                    3,
+                    recolor_selected,
+                    {"selector": selector, "color": recolor},
+                )
 
     def _collision_candidates(self, examples: Sequence[Tuple[Grid, Grid]]) -> Iterable[Program]:
         selectors = ("largest", "smallest", "topmost", "bottommost", "leftmost", "rightmost")
@@ -251,6 +348,7 @@ class ConstraintProgramSynthesizer:
         generators = (
             self._geometric_candidates,
             self._color_mapping_candidates,
+            self._object_selection_candidates,
             self._translation_candidates,
             self._collision_candidates,
             self._boolean_candidates,

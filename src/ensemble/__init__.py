@@ -808,6 +808,83 @@ def _pick_two_preferred_cached_candidates(
     return picked[:2]
 
 
+def _program_complexity(name: str) -> int:
+    """Conservative, deterministic description-length proxy for a solver."""
+    label = str(name or "").lower()
+    if "|" in label or "composition" in label:
+        return 3
+    if any(token in label for token in (
+        "rotate", "mirror", "flip", "transpose", "scale", "tile",
+        "color_mapping", "color_permutation", "structured_color",
+    )):
+        return 1
+    if any(token in label for token in (
+        "object_translation", "object_recolor", "object_color", "crop",
+        "extract", "mask", "collision", "gravity",
+    )):
+        return 2
+    if any(token in label for token in (
+        "constraint", "program", "dsl", "rule_learner", "induce",
+    )):
+        return 3
+    return max(2, int(get_solver_meta(name).get("cost", 3)))
+
+
+def _profiler_alignment(name: str, profile: Optional[Dict[str, Any]], routing: Optional[Dict[str, Any]]) -> int:
+    """Score a solver only for families independently indicated by the task."""
+    if not profile:
+        return 0
+    solver_families = set(get_solver_meta(name).get("families", []))
+    profiled_families = set(profile.get("families", []))
+    alignment = len(solver_families & profiled_families)
+    top_family = (routing or {}).get("top_family")
+    if top_family and top_family in solver_families:
+        alignment += 2
+    return alignment
+
+
+def _rank_exact_hypotheses(
+    candidates: List[Tuple[List[Grid], str]],
+    profile: Optional[Dict[str, Any]] = None,
+    routing: Optional[Dict[str, Any]] = None,
+) -> List[Tuple[List[Grid], str]]:
+    """Rank train-exact hypotheses by Occam simplicity, then profiler fit."""
+    return sorted(
+        candidates,
+        key=lambda item: (
+            _program_complexity(item[1]),
+            -_profiler_alignment(item[1], profile, routing),
+            int(get_solver_meta(item[1]).get("cost", 3)),
+        ),
+    )
+
+
+def _pick_diverse_exact_candidates(
+    candidates: List[Tuple[List[Grid], str]],
+    n_test: int,
+    profile: Optional[Dict[str, Any]] = None,
+    routing: Optional[Dict[str, Any]] = None,
+) -> Tuple[Optional[List[Grid]], Optional[List[Grid]], Optional[str]]:
+    """Choose two different, train-exact programs for ARC's two attempts.
+
+    A single train-consistent hypothesis is frequently ambiguous in ARC.  The
+    old runner returned immediately after the first dynamic hit, wasting the
+    second prediction on a heuristic fallback.  This helper only accepts valid
+    grids emitted by independently train-validated solvers.
+    """
+    first: Optional[List[Grid]] = None
+    first_name: Optional[str] = None
+    for predictions, name in _rank_exact_hypotheses(candidates, profile, routing):
+        if len(predictions) != n_test or not all(_valid(grid) for grid in predictions):
+            continue
+        if first is None:
+            first, first_name = predictions, name
+            continue
+        if any(not _eq(predictions[index], first[index]) for index in range(n_test)):
+            return first, predictions, first_name
+    return first, None, first_name
+
+
 # ============================================================
 # ATTEMPT 2 STRATEGY
 # ============================================================
@@ -964,6 +1041,7 @@ def _fmt(a1: List[Grid], a2: List[Grid], n: int) -> List[Dict]:
 
 def _run_dsl_candidates(
     task: dict,
+    max_seconds: Optional[float] = None,
 ) -> Tuple[
     Optional[List[Grid]],
     Optional[str],
@@ -981,6 +1059,12 @@ def _run_dsl_candidates(
     if os.environ.get("ARC_FAST_MODE", "0") == "1":
         return None, None, 0.0, None, None
 
+    deadline = (
+        time.monotonic() + max(0.0, float(max_seconds))
+        if max_seconds is not None
+        else None
+    )
+
     best_partial_preds = None
     best_partial_name = None
     best_partial_frac = 0.0
@@ -997,6 +1081,11 @@ def _run_dsl_candidates(
         dsl_calls.append(("dsl_aggressive", _solve_dsl_aggressive))
 
     for default_name, fn in dsl_calls:
+        # The DSL engines enforce their own internal deadlines.  This outer
+        # deadline prevents starting another engine after the task budget has
+        # already been exhausted.
+        if deadline is not None and time.monotonic() >= deadline:
+            break
         try:
             result = fn(task)
             ok, frac = _score_dsl(result, task)
@@ -1038,9 +1127,17 @@ def solve_task(
     max_static: int = 90,
     max_dynamic: int = 50,
     max_compositions: int = 500,
+    max_seconds: Optional[float] = None,
+    max_dsl_seconds: Optional[float] = None,
+    enable_trace_logging: bool = False,
     return_meta: bool = False,
 ) -> Any:
     t0 = time.time()
+    deadline = (
+        time.monotonic() + max(0.0, float(max_seconds))
+        if max_seconds is not None
+        else None
+    )
     n_test = max(len(task.get("test", [])), 1)
 
     meta: Dict[str, Any] = {
@@ -1068,6 +1165,14 @@ def solve_task(
         if name not in meta["executed_solvers"]:
             meta["executed_solvers"].append(name)
 
+    def _budget_exhausted() -> bool:
+        return deadline is not None and time.monotonic() >= deadline
+
+    def _remaining_seconds() -> Optional[float]:
+        if deadline is None:
+            return None
+        return max(0.0, deadline - time.monotonic())
+
     def _ret(preds, mtype, mname, dsl=False):
         meta["best_type"] = mtype
         meta["best_solver_name"] = mname
@@ -1091,7 +1196,8 @@ def solve_task(
                 "reasoning_engine_selected": meta.get("reasoning_engine_selected"),
             },
         )
-        append_task_trace(trace)
+        if enable_trace_logging:
+            append_task_trace(trace)
         return (preds, meta) if return_meta else preds
 
     # ========================================================
@@ -1201,8 +1307,11 @@ def solve_task(
     best_d_preds = None
     best_d_name = None
     best_d_frac = 0.0
+    exact_dynamic_candidates: List[Tuple[List[Grid], str]] = []
 
     for score, fn, name in dynamic_main_ranked[:max_dynamic]:
+        if _budget_exhausted():
+            break
         _mark_executed(name)
 
         try:
@@ -1226,17 +1335,19 @@ def solve_task(
         }
 
         if ok and test_preds is not None and name not in unsafe_first:
-            a2 = _find_attempt_2(
-                task,
-                test_preds,
-                all_ranked,
-                partial_cache,
-                max_try=8,
-                profile=profile,
-                routing=routing,
-            )
+            # Keep searching for a distinct exact hypothesis.  ARC scores the
+            # best of two attempts, so returning at the first hit discards
+            # useful diversity on underdetermined training examples.
+            if not any(
+                all(_eq(test_preds[index], previous[index]) for index in range(n_test))
+                for previous, _ in exact_dynamic_candidates
+            ):
+                exact_dynamic_candidates.append((test_preds, name))
 
-            return _ret(_fmt(test_preds, a2, n_test), "dynamic", name)
+            # Four independent exact programs are enough to fill two attempts
+            # while keeping the extra budget bounded on easy tasks.
+            if len(exact_dynamic_candidates) >= 4:
+                break
 
         if (
             test_preds is not None
@@ -1247,6 +1358,25 @@ def solve_task(
             best_d_name = name
             best_d_frac = frac
 
+    exact_a1, exact_a2, exact_name = _pick_diverse_exact_candidates(
+        exact_dynamic_candidates,
+        len(task.get("test", [])),
+        profile=profile,
+        routing=routing,
+    )
+    if exact_a1 is not None:
+        if exact_a2 is None:
+            exact_a2 = _find_attempt_2(
+                task,
+                exact_a1,
+                all_ranked,
+                partial_cache,
+                max_try=12,
+                profile=profile,
+                routing=routing,
+            )
+        return _ret(_fmt(exact_a1, exact_a2, n_test), "dynamic", exact_name)
+
     # ========================================================
     # PASO 2: STATIC SOLVERS VALIDADOS
     # ========================================================
@@ -1255,6 +1385,8 @@ def solve_task(
     best_s_frac = 0.0
 
     for score, fn, name in static_ranked[:max_static]:
+        if _budget_exhausted():
+            break
         _mark_executed(name)
 
         try:
@@ -1301,6 +1433,8 @@ def solve_task(
     best_c_frac = max(best_s_frac, best_d_frac)
 
     for comp in compositions_ranked[:max_compositions]:
+        if _budget_exhausted():
+            break
         comp_score, f_fn, g_fn, f_name, g_name = comp
         comp_name = f"{f_name}|{g_name}"
 
@@ -1349,7 +1483,16 @@ def solve_task(
     dsl_name = None
     dsl_frac = 0.0
 
-    exact_dsl_preds, exact_dsl_name, dsl_frac, dsl_candidate, dsl_name = _run_dsl_candidates(task)
+    dsl_budget = _remaining_seconds()
+    if max_dsl_seconds is not None:
+        dsl_budget = min(
+            float(max_dsl_seconds),
+            dsl_budget if dsl_budget is not None else float(max_dsl_seconds),
+        )
+    exact_dsl_preds, exact_dsl_name, dsl_frac, dsl_candidate, dsl_name = _run_dsl_candidates(
+        task,
+        max_seconds=dsl_budget,
+    )
 
     if exact_dsl_preds:
         a2 = _find_attempt_2(
@@ -1367,6 +1510,8 @@ def solve_task(
     # Ejecutar wrappers DSL que hayan venido en dynamic_solvers, pero recién ahora.
     if os.environ.get("ARC_FAST_MODE", "0") != "1":
         for score, fn, name in dynamic_dsl_ranked[:10]:
+            if _budget_exhausted():
+                break
             _mark_executed(name)
 
             try:
@@ -1461,6 +1606,8 @@ def solve_task(
     # crop/identity.  Those heuristics always return a grid and previously
     # made this exact, train-validated route unreachable for routed tasks.
     try:
+        if _budget_exhausted():
+            raise TimeoutError("task budget exhausted before reasoning")
         reasoning_engine = ReasoningEngine()
         reasoning_result = reasoning_engine.reason(task)
         hypotheses = reasoning_result.get("hypotheses", [])
@@ -1546,6 +1693,8 @@ def solve_task(
     # PASO 7: REASONING ENGINE (último recurso antes de fallback)
     # ========================================================
     try:
+        if _budget_exhausted():
+            raise TimeoutError("task budget exhausted before reasoning")
         reasoning_engine = ReasoningEngine()
         reasoning_result = reasoning_engine.reason(task)
         hypotheses = reasoning_result.get("hypotheses", [])
@@ -1582,7 +1731,8 @@ def solve_task(
                         "reasoning_engine_selected": best_name,
                     },
                 )
-                append_task_trace(trace)
+                if enable_trace_logging:
+                    append_task_trace(trace)
                 return _ret(
                     _fmt(predictions, predictions, n_test),
                     "reasoning",

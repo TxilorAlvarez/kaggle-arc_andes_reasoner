@@ -148,6 +148,8 @@ def run_induction_pipeline(
         return [], meta
 
     meta["induction_tried"] = True
+    partial_predictions = None
+    primary_predictions = None
 
     # Try RuleLearner first
     elapsed = time.time() - start_time
@@ -167,39 +169,22 @@ def run_induction_pipeline(
             meta["train_score"] = rule_result["train_score"]
 
 
-    # ── INTENTO 0: RuleLearner (rápido, high precision) ────
-    elapsed = time.time() - start_time
-    timeout_remaining = max(timeout_total - elapsed, 1.0)
-    
-    rule_result = _try_rule_learner(task, timeout=min(timeout_remaining * 0.3, 5.0))
-    if rule_result is not None:
-        if rule_result.get("train_score", 0) == 1.0:
-            # Perfect match with rule learner
-            meta["solve_type"] = "induction_exact"
-            meta["program_name"] = "rule_learner"
-            meta["train_score"] = 1.0
-            meta["induction_success"] = True
-            
-            test_preds = rule_result.get("test_predictions")
-            return _to_submission_format(test_preds, test_preds), meta
-        elif rule_result.get("train_score", 0) >= 0.6:
-            # Partial match - save for later
-            partial_predictions = rule_result.get("test_predictions")
-            meta["program_name"] = "rule_learner_partial"
-            meta["train_score"] = rule_result.get("train_score", 0)
-
-
     # ── INTENTO 1: InductionEngine principal ──────────────
+    elapsed = time.time() - start_time
+    timeout_remaining = max(0.0, timeout_total - elapsed)
+    if timeout_remaining <= 0.0:
+        return _fallback_identity(task), meta
+
     engine = InductionEngine(
-        timeout=timeout_total * 0.65,
+        # The RuleLearner phase above already consumed part of the task
+        # budget.  Never allocate more time than is actually left.
+        timeout=min(timeout_total * 0.65, timeout_remaining),
         max_depth=3,
         max_nodes=40000,
         enable_refinement=True,
     )
 
     result = engine.solve(task)
-    partial_predictions = None
-    primary_predictions = None
 
     if result is not None:
         meta["program_name"] = result.get("program_name")
@@ -277,6 +262,7 @@ def run_induction_pipeline(
         elapsed = time.time() - start_time
         remaining = timeout_total - elapsed
         alt_preds = _generate_alternative_predictions(task, partial_predictions, remaining)
+        meta["solve_type"] = "induction_partial"
         return _to_submission_format(partial_predictions, alt_preds), meta
 
     return _fallback_identity(task), meta

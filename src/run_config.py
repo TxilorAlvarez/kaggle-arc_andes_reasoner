@@ -374,6 +374,7 @@ def resolve_config() -> RunConfig:
       ARC_DATASET_PATH=...
       ARC_OUTPUT_PATH=...
       ARC_SOLUTIONS_PATH=...
+      ARC_TRACE_PATH=...
     """
     mode = os.environ.get("ARC_MODE", "").strip().lower()
 
@@ -414,6 +415,10 @@ def resolve_config() -> RunConfig:
     output_path = os.environ.get("ARC_OUTPUT_PATH")
     if output_path:
         config.output_path = output_path
+
+    trace_path = os.environ.get("ARC_TRACE_PATH")
+    if trace_path:
+        config.trace_path = trace_path
 
     solutions_path = os.environ.get("ARC_SOLUTIONS_PATH")
     if solutions_path:

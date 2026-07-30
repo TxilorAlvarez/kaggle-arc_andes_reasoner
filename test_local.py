@@ -116,6 +116,12 @@ def solve_single_pass(task, config, solvers, dynamic_solvers, solver_stats):
     """
     from src.ensemble.induction_runner import induction_solve_task
 
+    task_started = time.monotonic()
+
+    def _remaining_task_seconds():
+        """Return the cooperative budget left for this task."""
+        return max(0.0, float(config.max_seconds_per_task) - (time.monotonic() - task_started))
+
     # FAST MODE: evitar induction para profiling/iteración rápida
     if not getattr(config, "enable_deep_search", True):
         safe_task = _make_task_safe(task)
@@ -129,6 +135,8 @@ def solve_single_pass(task, config, solvers, dynamic_solvers, solver_stats):
                 max_static=config.max_static,
                 max_dynamic=config.max_dynamic,
                 max_compositions=config.max_compositions,
+                max_seconds=_remaining_task_seconds(),
+                max_dsl_seconds=config.max_dsl_seconds,
                 return_meta=True,
             )
             return ensemble_preds, ensemble_meta
@@ -199,7 +207,10 @@ def solve_single_pass(task, config, solvers, dynamic_solvers, solver_stats):
     # ── Induction primero ──────────────────────────────────
     induction_preds, induction_meta = induction_solve_task(
         task=safe_task,
-        timeout=12.0,
+        # Respect the configured per-task budget.  The induction runner is
+        # cooperative, so this is also the largest amount of time it can take
+        # before the ensemble gets its turn.
+        timeout=min(float(config.max_induction_seconds), _remaining_task_seconds()),
         use_llm=False,
     )
 
@@ -249,6 +260,8 @@ def solve_single_pass(task, config, solvers, dynamic_solvers, solver_stats):
             max_static=config.max_static,
             max_dynamic=config.max_dynamic,
             max_compositions=config.max_compositions,
+            max_seconds=_remaining_task_seconds(),
+            max_dsl_seconds=config.max_dsl_seconds,
             return_meta=True,
         )
     except Exception as e:

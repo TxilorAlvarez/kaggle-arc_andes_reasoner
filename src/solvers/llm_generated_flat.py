@@ -175,9 +175,52 @@ def solve_recolor_by_indicator(task: dict) -> list:
             out.append(row)
         return out
 
+    train_examples = task.get('train', [])
+
+    # This is a hypothesis generator, not an unconditional recoloring rule.
+    # The ensemble accepts task-level list solvers as train-validated, so this
+    # function must establish that contract itself.  Fitting a mapping with
+    # the same example being predicted made many unrelated color changes look
+    # exact and previously allowed this solver to win hundreds of tasks.
+    #
+    # First, the inferred rule must reconstruct every training output.  This
+    # model is a lookup by indicator shape, so leave-one-out would incorrectly
+    # reject legitimate ARC tasks whose test indicator repeats one observed
+    # shape.  Instead, we require that exact interpolation evidence below.
+    if not isinstance(train_examples, list) or len(train_examples) < 2:
+        return []
+
+    known_indicator_shapes = set()
+    for example in train_examples:
+        if not isinstance(example, dict) or "input" not in example or "output" not in example:
+            return []
+        input_grid = _extract_grid(example.get('input'))
+        main_color = _main_color(input_grid) if input_grid else None
+        indicator_color = _indicator_color(input_grid, main_color) if main_color is not None else None
+        indicator_shape = _normalize_shape(input_grid, indicator_color) if indicator_color is not None else None
+        if indicator_shape is None:
+            return []
+        known_indicator_shapes.add(indicator_shape)
+
+        predicted = _solve_single(train_examples, input_grid)
+        expected = _extract_grid(example.get('output'))
+        if not predicted or predicted != expected:
+            return []
+
     results = []
     for test_item in task.get('test', []):
-        results.append(_solve_single(task.get('train', []), test_item))
+        test_grid = _extract_grid(test_item)
+        test_main_color = _main_color(test_grid) if test_grid else None
+        test_indicator_color = _indicator_color(test_grid, test_main_color) if test_main_color is not None else None
+        test_indicator_shape = _normalize_shape(test_grid, test_indicator_color) if test_indicator_color is not None else None
+        # A missing indicator shape would force the solver's arbitrary default
+        # color.  Do not emit an ungrounded hypothesis in that case.
+        if test_indicator_shape not in known_indicator_shapes:
+            return []
+        predicted = _solve_single(train_examples, test_item)
+        if not predicted:
+            return []
+        results.append(predicted)
     return results
 
 

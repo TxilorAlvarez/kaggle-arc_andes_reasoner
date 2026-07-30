@@ -57,3 +57,17 @@ def test_synthesizer_models_motion_until_an_object_collision():
     assert result is not None
     assert result["program"]["name"] == "move_until_collision"
     assert result["test_predictions"] == [[[0, 0, 0, 2, 3]]]
+
+
+def test_synthesizer_extracts_the_consistently_selected_object():
+    task = {
+        "train": [
+            {"input": [[0, 2, 0], [3, 3, 0], [0, 0, 0]], "output": [[3, 3]]},
+            {"input": [[4, 0, 0], [0, 5, 5], [0, 0, 0]], "output": [[5, 5]]},
+        ],
+        "test": [{"input": [[0, 7, 0], [8, 8, 0], [0, 0, 0]]}],
+    }
+    result = solve_task(task)
+    assert result is not None
+    assert result["program"]["name"] == "crop_selected_object"
+    assert result["test_predictions"] == [[[8, 8]]]
